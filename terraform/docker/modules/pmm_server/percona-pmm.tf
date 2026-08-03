@@ -125,8 +125,15 @@ resource "docker_container" "pmm" {
     retries      = 5
     start_period = "30s"
   }
-  wait    = true
-  restart = "on-failure"
+  # The provider's default wait_timeout is 60s, which PMM's *first* boot exceeds:
+  # it initializes PostgreSQL, ClickHouse, VictoriaMetrics and Grafana into a fresh
+  # /srv volume. Terraform then fails with "container failed to be in healthy
+  # state" even though the container goes healthy moments later — and because
+  # module.mongodb_clusters depends_on module.pmm_server, the whole cluster is
+  # skipped. Subsequent boots reuse the warm volume and are far quicker.
+  wait         = true
+  wait_timeout = 300
+  restart      = "on-failure"
 
   lifecycle {
     replace_triggered_by = [docker_image.pmm]
