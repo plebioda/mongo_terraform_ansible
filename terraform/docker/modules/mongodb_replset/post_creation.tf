@@ -6,14 +6,23 @@ resource "null_resource" "initiate_replset" {
   provisioner "local-exec" {
     command = <<-EOT
       docker exec -i ${docker_container.rs[local.replset_member_keys[0]].name} mongosh --port ${docker_container.rs[local.replset_member_keys[0]].ports[0].internal} --eval '
-        rs.initiate({
-          "_id": "${lookup({ for label in docker_container.rs[local.replset_member_keys[0]].labels : label.label => label.value }, "replsetName", null)}",
-          "members": [
-            { "_id": 0, "host": "${docker_container.rs[local.replset_member_keys[0]].name}:${var.replset_port}", "priority": 2 },
-            ${join(",", [for i in range(1, var.data_nodes_per_replset) : "{ _id: ${i}, host: \"${docker_container.rs[local.replset_member_keys[i]].name}:${docker_container.rs[local.replset_member_keys[i]].ports[0].internal}\" }"])}
-            ${join(",", [for i in range(var.arbiters_per_replset) : ",{ _id: ${var.data_nodes_per_replset + i}, host: \"${docker_container.arbiter[local.arbiter_member_keys[i]].name}:${docker_container.arbiter[local.arbiter_member_keys[i]].ports[0].internal}\", arbiterOnly: true }"])}
-          ]
-        });
+        try {
+          rs.initiate({
+            "_id": "${lookup({ for label in docker_container.rs[local.replset_member_keys[0]].labels : label.label => label.value }, "replsetName", null)}",
+            "members": [
+              { "_id": 0, "host": "${docker_container.rs[local.replset_member_keys[0]].name}:${var.replset_port}", "priority": 2 },
+              ${join(",", [for i in range(1, var.data_nodes_per_replset) : "{ _id: ${i}, host: \"${docker_container.rs[local.replset_member_keys[i]].name}:${docker_container.rs[local.replset_member_keys[i]].ports[0].internal}\" }"])}
+              ${join(",", [for i in range(var.arbiters_per_replset) : ",{ _id: ${var.data_nodes_per_replset + i}, host: \"${docker_container.arbiter[local.arbiter_member_keys[i]].name}:${docker_container.arbiter[local.arbiter_member_keys[i]].ports[0].internal}\", arbiterOnly: true }"])}
+            ]
+          });
+        } catch (e) {
+          // Idempotent: a retried apply (e.g. after the primary check or a user
+          // creation below failed) re-runs this from the top, and rs.initiate on
+          // an already-initialised set throws AlreadyInitialized, which would fail
+          // the apply forever and leave the resource permanently tainted.
+          if (e.codeName !== "AlreadyInitialized") { throw e; }
+          print("replica set already initialised, continuing");
+        }
       '
     EOT
   }
@@ -24,8 +33,12 @@ resource "null_resource" "initiate_replset" {
       retries=30
       success=false
       while [ $retries -gt 0 ]; do
-        # Check the replica set status and look for a primary
-        primary=$(docker exec -i ${docker_container.rs[local.replset_member_keys[0]].name} mongosh --port ${docker_container.rs[local.replset_member_keys[0]].ports[0].internal} --eval "rs.status().members.filter(m => m.stateStr === 'PRIMARY').length > 0")
+        # Must check THIS node, not "any member is primary". The provisioners
+        # below run db.createUser against replset_member_keys[0], so a different
+        # member winning the initial election satisfied the old
+        # `rs.status().members.filter(...PRIMARY).length > 0` check and then
+        # createUser failed with "MongoServerError: not primary".
+        primary=$(docker exec -i ${docker_container.rs[local.replset_member_keys[0]].name} mongosh --quiet --port ${docker_container.rs[local.replset_member_keys[0]].ports[0].internal} --eval "db.hello().isWritablePrimary")
         
         if test "$primary" = "true"; then
           echo "Primary has been elected in replica set"
