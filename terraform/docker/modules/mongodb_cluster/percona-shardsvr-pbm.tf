@@ -6,7 +6,18 @@ resource "docker_container" "pbm_shard" {
   command = [
     "pbm-agent"
   ]
-  env = ["PBM_MONGODB_URI=${var.mongodb_pbm_user}:${var.mongodb_pbm_password}@${docker_container.shard[each.key].name}:${var.shardsvr_port}"]
+  # AWS_* are here so the agent can reach S3/MinIO storage even when the
+  # cluster-wide PBM config carries no credentials. SEP's MongoDB Backups app
+  # rewrites that config before every backup (`pbm config --file`) and its form
+  # has no access-key/secret fields, so the credentials are dropped and the AWS
+  # SDK falls back to EC2 IMDS, failing with "no EC2 IMDS role found". Supplying
+  # them through the environment keeps the standard credential chain working
+  # regardless of what is in the config document.
+  env = [
+    "PBM_MONGODB_URI=${var.mongodb_pbm_user}:${var.mongodb_pbm_password}@${docker_container.shard[each.key].name}:${var.shardsvr_port}",
+    "AWS_ACCESS_KEY_ID=${var.minio_access_key}",
+    "AWS_SECRET_ACCESS_KEY=${var.minio_secret_key}",
+  ]
   mounts {
     type   = "volume"
     target = "/data/db"
