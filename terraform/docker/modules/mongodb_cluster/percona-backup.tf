@@ -22,7 +22,12 @@ resource "docker_container" "pbm_cli" {
   count   = var.enable_pbm ? 1 : 0
   image   = docker_image.pbm.image_id
   command = ["/bin/sh", "-c", "while true; do sleep 86400; done;"]
-  env     = ["PBM_MONGODB_URI=${var.mongodb_pbm_user}:${var.mongodb_pbm_password}@${docker_container.cfg[local.cfg_member_keys[0]].name}:${var.configsvr_port}"]
+  # See percona-shardsvr-pbm.tf for why AWS_* is supplied via the environment.
+  env = [
+    "PBM_MONGODB_URI=${var.mongodb_pbm_user}:${var.mongodb_pbm_password}@${docker_container.cfg[local.cfg_member_keys[0]].name}:${var.configsvr_port}",
+    "AWS_ACCESS_KEY_ID=${var.minio_access_key}",
+    "AWS_SECRET_ACCESS_KEY=${var.minio_secret_key}",
+  ]
   mounts {
     source = abspath(local_file.storage_config.filename)
     target = "/etc/pbm-storage.conf"

@@ -6,7 +6,12 @@ resource "docker_container" "pbm_cfg" {
   command = [
     "pbm-agent"
   ]
-  env = ["PBM_MONGODB_URI=${var.mongodb_pbm_user}:${var.mongodb_pbm_password}@${docker_container.cfg[each.key].name}:${var.configsvr_port}"]
+  # See percona-shardsvr-pbm.tf for why AWS_* is supplied via the environment.
+  env = [
+    "PBM_MONGODB_URI=${var.mongodb_pbm_user}:${var.mongodb_pbm_password}@${docker_container.cfg[each.key].name}:${var.configsvr_port}",
+    "AWS_ACCESS_KEY_ID=${var.minio_access_key}",
+    "AWS_SECRET_ACCESS_KEY=${var.minio_secret_key}",
+  ]
   mounts {
     type   = "volume"
     target = "/data/db"
