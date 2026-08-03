@@ -6,14 +6,23 @@ resource "null_resource" "initiate_cfg_replset" {
   provisioner "local-exec" {
     command = <<-EOT
       docker exec -i ${docker_container.cfg[local.cfg_member_keys[0]].name} mongosh --port ${var.configsvr_port} --eval '
-        rs.initiate({
-          "_id": "${lookup({ for label in docker_container.cfg[local.cfg_member_keys[0]].labels : label.label => label.value }, "replsetName", null)}",
-          "configsvr": true,
-          "members": [
-            { "_id": 0, "host": "${docker_container.cfg[local.cfg_member_keys[0]].name}:${var.configsvr_port}", "priority": 2 },
-            ${join(",", [for i in range(1, var.configsvr_count) : "{ _id: ${i}, host: \"${docker_container.cfg[local.cfg_member_keys[i]].name}:${var.configsvr_port}\" }"])}
-          ]
-        });
+        try {
+          rs.initiate({
+            "_id": "${lookup({ for label in docker_container.cfg[local.cfg_member_keys[0]].labels : label.label => label.value }, "replsetName", null)}",
+            "configsvr": true,
+            "members": [
+              { "_id": 0, "host": "${docker_container.cfg[local.cfg_member_keys[0]].name}:${var.configsvr_port}", "priority": 2 },
+              ${join(",", [for i in range(1, var.configsvr_count) : "{ _id: ${i}, host: \"${docker_container.cfg[local.cfg_member_keys[i]].name}:${var.configsvr_port}\" }"])}
+            ]
+          });
+        } catch (e) {
+          // Idempotent: a retried apply (e.g. after a later provisioner in this
+          // same resource failed) re-runs this from the top, and rs.initiate on an
+          // already-initialised set throws AlreadyInitialized, which would fail the
+          // apply forever and leave the resource permanently tainted.
+          if (e.codeName !== "AlreadyInitialized") { throw e; }
+          print("config replica set already initialised, continuing");
+        }
       '
     EOT
   }
@@ -25,7 +34,12 @@ resource "null_resource" "initiate_cfg_replset" {
       success=false
       while [ $retries -gt 0 ]; do
         # Check the replica set status and look for a primary
-        primary=$(docker exec -i ${docker_container.cfg[local.cfg_member_keys[0]].name} mongosh --port ${var.configsvr_port} --eval "rs.status().members.filter(m => m.stateStr === 'PRIMARY').length > 0")
+        # Must check THIS node, not "any member is primary". The next provisioner
+        # runs db.createUser against cfg_member_keys[0], so a different member
+        # winning the initial election satisfied the old
+        # `rs.status().members.filter(...PRIMARY).length > 0` check and then
+        # createUser failed with "MongoServerError: not primary".
+        primary=$(docker exec -i ${docker_container.cfg[local.cfg_member_keys[0]].name} mongosh --quiet --port ${var.configsvr_port} --eval "db.hello().isWritablePrimary")
         
         if test "$primary" = "true"; then
           echo "Primary has been elected in config server replica set"
@@ -133,14 +147,20 @@ resource "null_resource" "initiate_shard_replset" {
   provisioner "local-exec" {
     command = <<-EOT
       docker exec -i ${docker_container.shard["shard${each.key}svr0"].name} mongosh --port ${var.shardsvr_port} --eval '
-        rs.initiate({
-          _id: "${lookup({ for label in docker_container.shard["shard${each.key}svr0"].labels : label.label => label.value }, "replsetName", null)}",
-          members: [
-            { _id: 0, host: "${docker_container.shard["shard${each.key}svr0"].name}:${var.shardsvr_port}", priority: 2 },
-            ${join(",", [for i in range(1, var.shardsvr_replicas) : "{ _id: ${i}, host: \"${docker_container.shard["shard${each.key}svr${i}"].name}:${var.shardsvr_port}\" }"])}
-            ${join(",", [for i in range(var.arbiters_per_replset) : ",{ _id: ${var.shardsvr_replicas + i}, host: \"${docker_container.arbiter["shard${each.key}arb${i}"].name}:${var.shardsvr_port}\", arbiterOnly: true }"])}
-          ]
-        });
+        try {
+          rs.initiate({
+            _id: "${lookup({ for label in docker_container.shard["shard${each.key}svr0"].labels : label.label => label.value }, "replsetName", null)}",
+            members: [
+              { _id: 0, host: "${docker_container.shard["shard${each.key}svr0"].name}:${var.shardsvr_port}", priority: 2 },
+              ${join(",", [for i in range(1, var.shardsvr_replicas) : "{ _id: ${i}, host: \"${docker_container.shard["shard${each.key}svr${i}"].name}:${var.shardsvr_port}\" }"])}
+              ${join(",", [for i in range(var.arbiters_per_replset) : ",{ _id: ${var.shardsvr_replicas + i}, host: \"${docker_container.arbiter["shard${each.key}arb${i}"].name}:${var.shardsvr_port}\", arbiterOnly: true }"])}
+            ]
+          });
+        } catch (e) {
+          // Idempotent on retry — see initiate_cfg_replset for why.
+          if (e.codeName !== "AlreadyInitialized") { throw e; }
+          print("shard replica set already initialised, continuing");
+        }
       '
     EOT
   }
@@ -157,8 +177,11 @@ resource "null_resource" "check_primary" {
       retries=30
       success=false
       while [ $retries -gt 0 ]; do
-        # Check the replica set status and look for a primary for the shard
-        primary=$(docker exec -i ${docker_container.shard["shard${each.key}svr0"].name} mongosh --port ${var.shardsvr_port} --eval "rs.status().members.filter(m => m.stateStr === 'PRIMARY').length > 0")
+        # Check THIS node rather than "any member is primary" — create_users runs
+        # against svr0, so another member winning the election would satisfy the
+        # old check and then fail with "not primary". Same fix as
+        # initiate_cfg_replset above.
+        primary=$(docker exec -i ${docker_container.shard["shard${each.key}svr0"].name} mongosh --quiet --port ${var.shardsvr_port} --eval "db.hello().isWritablePrimary")
         
         if test "$primary" = "true"; then
           echo "Primary has been elected in shard ${each.key}"
