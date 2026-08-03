@@ -26,3 +26,12 @@ ui-go/mongodeploy
 # Terraform-generated per-environment connection files
 terraform/**/*_inventory_*
 terraform/**/*_ssh_config_*
+
+# Terraform-generated build inputs (local_file resources). The checked-in
+# sources are the *.tmpl templates; the rendered outputs are per-environment
+# and pbm-storage.conf.* additionally contains object-storage credentials.
+terraform/**/*.Dockerfile
+terraform/**/pbm-storage.conf.*
+
+# Go UI run logs
+ui-go/*.log
