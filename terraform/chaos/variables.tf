@@ -153,6 +153,77 @@ variable "enable_pmm" {
   description = "Deploy a PMM monitoring server. Set to false to skip PMM entirely."
 }
 
+#####################
+# SEP + OpenManager
+#####################
+
+variable "enable_sep" {
+  type        = bool
+  default     = false
+  description = "Deploy the SEP (Services Enablement Platform) side-car on the PMM VM and enable PMM's SEP/OpenManager integration. Requires enable_pmm."
+}
+
+variable "sep_image" {
+  type        = string
+  default     = "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"
+  description = "Docker image used by Ansible to run the SEP side-car container."
+}
+
+variable "sep_inventory_sync_minutes" {
+  type        = number
+  default     = 1
+  description = "How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP, in minutes. The shipped production profile defaults to 15; testing usually wants it faster."
+}
+
+######################
+# Bare PMM Clients
+######################
+
+# A PMM client host with no MongoDB role at all - see
+# ansible/pmm_bare_client_install.yml's own header comment for why this
+# exists (SEP's om_bootstrap app needs a host it can run systemctl/apt/dnf
+# against, which no existing pmm-client role in this project provides: every
+# one of them is installed alongside, and immediately points at, a specific
+# mongod/mongos node).
+variable "pmm_bare_client_ubuntu_count" {
+  type        = number
+  default     = 0
+  description = "Number of bare (no MongoDB) PMM client VMs to provision on Ubuntu"
+}
+
+variable "pmm_bare_client_rocky_count" {
+  type        = number
+  default     = 0
+  description = "Number of bare (no MongoDB) PMM client VMs to provision on Rocky Linux"
+}
+
+variable "pmm_bare_client_ubuntu_os_image" {
+  type        = string
+  default     = "Ubuntu 24.04"
+  description = "OS image for Ubuntu bare PMM client VMs - must match your CHAOS provider's OS catalog"
+}
+
+variable "pmm_bare_client_rocky_os_image" {
+  type        = string
+  default     = "Rocky Linux 9"
+  description = "OS image for Rocky bare PMM client VMs - must match your CHAOS provider's OS catalog"
+}
+
+variable "pmm_bare_client_cpu_cores" {
+  default     = 2
+  description = "Number of CPU cores for each bare PMM client VM"
+}
+
+variable "pmm_bare_client_memory_gb" {
+  default     = 4
+  description = "Memory in GB for each bare PMM client VM"
+}
+
+variable "pmm_bare_client_volume_size" {
+  default     = 20
+  description = "Root disk size in GB for each bare PMM client VM"
+}
+
 variable "enable_ycsb" {
   type        = bool
   default     = false

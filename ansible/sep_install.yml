@@ -1,0 +1,104 @@
+---
+# Run the SEP (Services Enablement Platform) side-car alongside PMM and wire
+# PMM's own SEP/OpenManager integration - the Ansible/CHAOS equivalent of
+# harness/full-stack/start.sh (the docker-compose version of this same
+# deployment), and of terraform/docker/modules/pmm_server's own
+# null_resource.derive_sep_token.
+#
+# PMM_SEP_TOKEN cannot be known before this play runs: it must equal SEP's
+# own derived SEP_INTERNAL_TOKEN (HMAC-SHA256 of the SECRET_KEY PMM mints on
+# its own first boot into the shared pmm-sep volume, label
+# b"sep-internal-token" - see SEP's Settings.derive_internal_token). So
+# pmm_server_install.yml's "Run PMM server container" task (tasks/run_pmm_server.yml)
+# starts PMM with a placeholder token, this play starts SEP, reads back the
+# key SEP read from that same volume, derives the real token, and only then
+# recreates the PMM container - once, the first time SEP comes up - with it.
+# Skipping this leaves every OpenManager RPC failing 401, which PMM's
+# Settings page reports as "the OpenManager Inventory app is not available
+# in SEP" - a misleading message for a wrong bearer token.
+- name: Deploy the SEP side-car and wire OpenManager
+  hosts: pmm
+  gather_facts: "{{ not (skip_repeated_facts | default(false) | bool) }}"
+  tags: sep
+  become: true
+  vars:
+    pmm_enabled: "{{ enable_pmm | default((groups['pmm'] | default([]) | length) > 0) | bool }}"
+    sep_enabled: "{{ pmm_enabled | bool and (enable_sep | default(false) | bool) }}"
+  tasks:
+    - name: Get list of existing containers
+      command: docker ps -a --format {{ '{{.Names}}' }}
+      register: docker_containers
+      when: sep_enabled | bool
+
+    - name: Set fact for SEP container existence
+      set_fact:
+        sep_server_exists: "{{ 'sep-server' in docker_containers.stdout_lines }}"
+      when: sep_enabled | bool
+
+    - name: Run SEP side-car container
+      shell: >
+        docker run -d --network=pmm-network --name sep-server --restart always
+        --group-add 0
+        -p 9000:9000 -p 9001:9001 -p 9002:9002
+        --volume pmm-sep:/run/secrets/sep:ro
+        -e SECRETS_DIR=/run/secrets/sep
+        -e SEP_NOMAD_ENDPOINT=https://{{ pmm_server_user }}:{{ pmm_server_pwd }}@pmm-server:{{ pmm_port }}/nomad
+        -e BASE_URL=http://sep-server:9000/sep
+        -e TASKS__INVENTORY_SYNC_INTERVAL__EVERY={{ sep_inventory_sync_minutes | default(1) }}
+        -e TASKS__INVENTORY_SYNC_INTERVAL__PERIOD=minutes
+        {{ sep_image }}
+      register: sep_run_result
+      when:
+        - sep_enabled | bool
+        - not sep_server_exists
+
+    # The image bakes its own HEALTHCHECK (sidecar/healthcheck.sh, a plain
+    # Python urlopen - no curl in the image), but that only feeds `docker
+    # inspect`'s Health status; polling /health directly from this host,
+    # which the published port makes reachable, is simpler than shelling out
+    # to `docker inspect` in a retry loop.
+    - name: Wait until SEP is healthy
+      uri:
+        url: "http://127.0.0.1:9000/health"
+        method: GET
+      register: sep_ready
+      until: sep_ready.status == 200
+      retries: 30
+      delay: 5
+      when:
+        - sep_enabled | bool
+        - sep_run_result is changed
+
+    - name: Read SEP's minted SECRET_KEY
+      command: docker exec sep-server cat /run/secrets/sep/SECRET_KEY
+      register: sep_secret_key
+      no_log: true
+      when:
+        - sep_enabled | bool
+        - sep_run_result is changed
+
+    - name: Derive PMM_SEP_TOKEN from the minted SECRET_KEY
+      command: >
+        python3 -c "
+        import hmac, hashlib, sys
+        print(hmac.new(sys.argv[1].encode(), b'sep-internal-token', hashlib.sha256).hexdigest())
+        " {{ sep_secret_key.stdout }}
+      register: derived_pmm_sep_token
+      no_log: true
+      when:
+        - sep_enabled | bool
+        - sep_run_result is changed
+
+    - name: Recreate the PMM server container with the real SEP token
+      when:
+        - sep_enabled | bool
+        - sep_run_result is changed
+      block:
+        - name: Remove the PMM server container started with the placeholder token
+          command: docker rm -f pmm-server
+
+        - name: Re-run the PMM server container
+          include_tasks: tasks/run_pmm_server.yml
+          vars:
+            pmm_recreate: true
+            pmm_sep_token: "{{ derived_pmm_sep_token.stdout }}"

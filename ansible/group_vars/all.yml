@@ -36,6 +36,14 @@ mongo_repo_effective: "{{ mongo_repo | default(mongo_repo_default, true) | trim 
 pmm_image: docker.io/percona/pmm-server:latest
 #pmm_image: docker.io/percona/pmm-server:3
 
+# SEP (Services Enablement Platform) + OpenManager side-car - off by default.
+# terraform/chaos sets enable_sep/sep_image per-deployment via the generated
+# inventory's [all:vars]; these are the fallback when running a playbook
+# directly against a hand-written inventory.
+enable_sep: false
+sep_image: ghcr.io/plebioda/sep:PMM-15347-om-integration-v2
+sep_inventory_sync_minutes: 1
+
 #pmm_client_repo: pmm2-client experimental
 #pmm_client_repo: pmm2-client
 pmm_client_repo: pmm3-client

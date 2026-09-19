@@ -135,34 +135,14 @@
       changed_when: "'pmm-data' in volume_output.stdout"
       when: pmm_enabled | bool
 
+    - name: Create PMM/SEP shared secrets volume if not exists
+      shell: docker volume create pmm-sep
+      register: sep_volume_output
+      changed_when: "'pmm-sep' in sep_volume_output.stdout"
+      when:
+        - pmm_enabled | bool
+        - enable_sep | default(false) | bool
+
     - name: Run PMM server container
-      shell: >
-        docker run -d --network=pmm-network --name pmm-server --restart always
-        -p {{ pmm_external_port }}:{{ pmm_port }}
-        --volume pmm-data:/srv
-        -e GF_RENDERING_SERVER_URL=http://renderer:8081/render
-        -e GF_RENDERING_CALLBACK_URL=https://pmm-server:{{ pmm_port }}/graph/
-        -e PMM_WATCHTOWER_HOST=http://watchtower:8080
-        -e PMM_WATCHTOWER_TOKEN={{ watchtower_token }}
-        {{ pmm_image }}
-      when:
-        - pmm_enabled | bool
-        - not pmm_server_exists
-
-    - name: Wait until PMM server is healthy
-      uri:
-        url: "https://127.0.0.1:{{ pmm_external_port }}/v1/readyz"
-        method: GET
-        validate_certs: no  # set to 'yes' if using valid TLS certs
-      register: pmm_ready
-      until: pmm_ready.status == 200
-      retries: 20
-      delay: 2
+      include_tasks: tasks/run_pmm_server.yml
       when: pmm_enabled | bool
-
-    - name: Configure PMM server admin password
-      shell: >
-        docker exec -t pmm-server change-admin-password {{ pmm_server_pwd }}
-      when:
-        - pmm_enabled | bool
-        - not pmm_server_exists

@@ -1,0 +1,57 @@
+---
+# Shared by pmm_server_install.yml (normal bring-up) and sep_install.yml
+# (recreating the container once with SEP's real derived token - see that
+# playbook's own header comment for why). Extracted so the two call sites
+# can't drift: both `docker run` invocations must stay byte-for-byte
+# identical apart from `pmm_sep_token`, or PMM's own config would differ
+# between a plain deploy and a SEP-enabled one for no reason.
+#
+# Expects `pmm_recreate` (bool, default false) to force re-running even when
+# a pmm-server container already exists - the token-recreate call site sets
+# this to true after removing the old container.
+
+- name: Get list of existing containers
+  command: docker ps -a --format {{ '{{.Names}}' }}
+  register: docker_containers
+
+- name: Set fact for PMM server container existence
+  set_fact:
+    pmm_server_exists: "{{ 'pmm-server' in docker_containers.stdout_lines }}"
+
+- name: Run PMM server container
+  shell: >
+    docker run -d --network=pmm-network --name pmm-server --restart always
+    -p {{ pmm_external_port }}:{{ pmm_port }}
+    --volume pmm-data:/srv
+    {% if enable_sep | default(false) | bool %}
+    --volume pmm-sep:/srv/sep
+    {% endif %}
+    -e GF_RENDERING_SERVER_URL=http://renderer:8081/render
+    -e GF_RENDERING_CALLBACK_URL=https://pmm-server:{{ pmm_port }}/graph/
+    -e PMM_WATCHTOWER_HOST=http://watchtower:8080
+    -e PMM_WATCHTOWER_TOKEN={{ watchtower_token }}
+    {% if enable_sep | default(false) | bool %}
+    -e PMM_ENABLE_SEP=1
+    -e PMM_SEP_ADDRESS=sep-server:9000
+    -e PMM_ENABLE_NOMAD=1
+    -e PMM_PUBLIC_ADDRESS=pmm-server
+    -e PMM_SEP_URL=http://sep-server:9000
+    -e PMM_SEP_TOKEN={{ pmm_sep_token | default('@pmm-sep-token') }}
+    {% endif %}
+    {{ pmm_image }}
+  when: pmm_recreate | default(false) | bool or not pmm_server_exists
+
+- name: Wait until PMM server is healthy
+  uri:
+    url: "https://127.0.0.1:{{ pmm_external_port }}/v1/readyz"
+    method: GET
+    validate_certs: no # set to 'yes' if using valid TLS certs
+  register: pmm_ready
+  until: pmm_ready.status == 200
+  retries: 20
+  delay: 2
+
+- name: Configure PMM server admin password
+  shell: >
+    docker exec -t pmm-server change-admin-password {{ pmm_server_pwd }}
+  when: pmm_recreate | default(false) | bool or not pmm_server_exists

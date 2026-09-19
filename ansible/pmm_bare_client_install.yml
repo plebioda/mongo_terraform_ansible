@@ -1,0 +1,98 @@
+---
+# Install a PMM client with nothing to monitor - no mongod, no PBM, not even
+# a database role. Every other pmm-client install in this project
+# (pmm_client_install.yml, `hosts: cfg:shards:replsets:mongos`) is a role
+# tied to one specific mongod/mongos node and immediately runs `pmm-admin
+# add mongodb` against it; this one stops short of that on purpose.
+#
+# What a bare client host is for: SEP's om_bootstrap app dispatches MongoDB
+# replica-set bootstrap runs (installing packages, writing mongod.conf,
+# enabling and starting the mongod service) onto whatever host PMM lists as
+# a node with a Nomad client agent - the same way a real, previously
+# unmanaged host would be onboarded. A host already running mongod is not a
+# useful target for testing that path; a genuinely bare one is.
+- name: Gather facts from the PMM server
+  hosts: pmm
+  gather_facts: "{{ not (skip_repeated_facts | default(false) | bool) }}"
+  tags: monitoring
+  vars:
+    pmm_bare_client_enabled: "{{ enable_pmm | default((groups['pmm_bare_client'] | default([]) | length) > 0) | bool }}"
+  tasks:
+    - name: Dummy task to force fact gathering
+      debug:
+        msg: "Facts collected for PMM server"
+      when: pmm_bare_client_enabled | bool
+
+- name: Install PMM client on bare hosts
+  hosts: pmm_bare_client
+  gather_facts: "{{ not (skip_repeated_facts | default(false) | bool) }}"
+  become: yes
+  tags: install,monitoring
+  environment:
+    PERCONA_TELEMETRY_DISABLE: "{{ '1' if disable_telemetry else '0' }}"
+  vars:
+    pmm_bare_client_enabled: "{{ enable_pmm | default((groups['pmm_bare_client'] | default([]) | length) > 0) | bool }}"
+  tasks:
+    - name: Install pmm-client package from repository (latest)
+      package:
+        name: "{{ pmm_client_package }}"
+        state: present
+      when:
+        - pmm_bare_client_enabled | bool
+        - pmm_client_version is not defined or pmm_client_version == ''
+
+    - name: Install pmm-client packages from repository (specific version – Debian/Ubuntu)
+      apt:
+        name: "{{ pmm_client_package | map('regex_replace', '^pmm-client$', 'pmm-client=' ~ pmm_client_version ~ '*') | list }}"
+        state: present
+        allow_downgrade: true
+      when:
+        - pmm_bare_client_enabled | bool
+        - pmm_client_version is defined and pmm_client_version != ''
+        - ansible_facts['os_family'] == 'Debian'
+
+    - name: Install pmm-client packages from repository (specific version – RedHat)
+      yum:
+        name: "{{ pmm_client_package | map('regex_replace', '^pmm-client$', 'pmm-client-' ~ pmm_client_version) | list }}"
+        state: present
+      when:
+        - pmm_bare_client_enabled | bool
+        - pmm_client_version is defined and pmm_client_version != ''
+        - ansible_facts['os_family'] == 'RedHat'
+
+    - name: Disable Percona telemetry
+      systemd:
+        name: percona-telemetry-agent
+        enabled: false
+        state: stopped
+        daemon_reload: yes
+      ignore_errors: true
+      when:
+        - pmm_bare_client_enabled | bool
+        - disable_telemetry | bool
+
+- name: Register bare PMM clients with the PMM server
+  hosts: pmm_bare_client
+  gather_facts: "{{ not (skip_repeated_facts | default(false) | bool) }}"
+  become: true
+  tags: monitoring
+  vars:
+    pmm_bare_client_enabled: "{{ enable_pmm | default((groups['pmm_bare_client'] | default([]) | length) > 0) | bool }}"
+  tasks:
+    - name: Ensure pmm-agent is started
+      service:
+        name: pmm-agent
+        state: started
+      when: pmm_bare_client_enabled | bool
+
+    - name: Point pmm-agent to the PMM server
+      shell: pmm-admin config --server-url=https://{{ pmm_server_user }}:{{ pmm_server_pwd }}@{{ hostvars[groups['pmm'][0]].ansible_facts['fqdn'] }}:{{ pmm_external_port }} --server-insecure-tls --force
+      register: pmm_config_result
+      retries: 3
+      delay: 1
+      until: pmm_config_result.rc == 0
+      when: pmm_bare_client_enabled | bool
+
+    # Deliberately nothing else here - no `pmm-admin add mongodb`, no
+    # database of any kind. The whole point is a node PMM lists with a
+    # Nomad client and nothing already running on it.

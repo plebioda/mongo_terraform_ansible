@@ -4,6 +4,18 @@ locals {
     testing      = "pmm3-client testing"
     experimental = "pmm3-client experimental"
   }
+
+  # Bare PMM clients aren't tied to any one cluster/replset (same as PMM
+  # itself), so this one list is repeated into every generated inventory
+  # file below, matching how hostname_pmm/hostname_ycsb already are.
+  hostname_pmm_bare_client = concat(
+    chaos_instance.pmm_bare_client_ubuntu[*].name,
+    chaos_instance.pmm_bare_client_rocky[*].name,
+  )
+  ip_pmm_bare_client = concat(
+    chaos_instance.pmm_bare_client_ubuntu[*].ip_address,
+    chaos_instance.pmm_bare_client_rocky[*].ip_address,
+  )
 }
 
 resource "local_file" "AnsibleInventoryCluster" {
@@ -62,6 +74,12 @@ resource "local_file" "AnsibleInventoryCluster" {
       pbm_repo             = var.clusters[each.key].pbm_repo != "" ? var.clusters[each.key].pbm_repo : var.pbm_repo
       pmm_client_version   = var.clusters[each.key].pmm_client_version != "" ? var.clusters[each.key].pmm_client_version : var.pmm_client_version
       pmm_client_repo      = lookup(local.pmm_client_inventory_repos, var.clusters[each.key].pmm_client_repo != "" ? var.clusters[each.key].pmm_client_repo : var.pmm_client_repo, var.clusters[each.key].pmm_client_repo != "" ? var.clusters[each.key].pmm_client_repo : var.pmm_client_repo)
+
+      enable_sep                 = var.enable_sep
+      sep_image                  = var.sep_image
+      sep_inventory_sync_minutes = var.sep_inventory_sync_minutes
+      hostname_pmm_bare_client   = local.hostname_pmm_bare_client
+      ip_pmm_bare_client         = local.ip_pmm_bare_client
     }
   )
 
@@ -140,6 +158,12 @@ resource "local_file" "AnsibleInventoryRS" {
       pbm_repo             = var.replsets[each.key].pbm_repo != "" ? var.replsets[each.key].pbm_repo : var.pbm_repo
       pmm_client_version   = var.replsets[each.key].pmm_client_version != "" ? var.replsets[each.key].pmm_client_version : var.pmm_client_version
       pmm_client_repo      = lookup(local.pmm_client_inventory_repos, var.replsets[each.key].pmm_client_repo != "" ? var.replsets[each.key].pmm_client_repo : var.pmm_client_repo, var.replsets[each.key].pmm_client_repo != "" ? var.replsets[each.key].pmm_client_repo : var.pmm_client_repo)
+
+      enable_sep                 = var.enable_sep
+      sep_image                  = var.sep_image
+      sep_inventory_sync_minutes = var.sep_inventory_sync_minutes
+      hostname_pmm_bare_client   = local.hostname_pmm_bare_client
+      ip_pmm_bare_client         = local.ip_pmm_bare_client
     }
   )
 
