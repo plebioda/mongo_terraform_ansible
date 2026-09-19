@@ -437,6 +437,9 @@ type ConfigureData struct {
 	PSMDBImages        []string
 	PBMImages          []string
 	PMMClientImages    []string
+	// DefaultImages is the .env-configurable default image for each
+	// component the wizard can create a fresh block for (see env_defaults.go).
+	DefaultImages DefaultImages
 	// Pre-sorted for templates
 	SortedClusters       []NamedCluster
 	SortedReplsets       []NamedReplset

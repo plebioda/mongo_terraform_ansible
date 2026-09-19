@@ -1127,7 +1127,7 @@
             </div>
             <div class="form-group sep-field sep-image-field" style="{{if not .Config.EnableSep}}display:none{{end}}">
               <label>SEP Image <span class="field-tip" data-tip="SEP side-car Docker image tag.">ⓘ</span></label>
-              <input type="text" name="pmm_server_sep_image[]" value="{{strDefault .Config.SepImage "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"}}" placeholder="ghcr.io/plebioda/sep:PMM-15347-om-integration-v2">
+              <input type="text" name="pmm_server_sep_image[]" value="{{strDefault .Config.SepImage $.DefaultImages.Sep}}" placeholder="{{$.DefaultImages.Sep}}">
             </div>
             <div class="form-group sep-field" style="{{if not .Config.EnableSep}}display:none{{end}}">
               <label>Inventory Sync (minutes) <span class="field-tip" data-tip="How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP. The shipped production profile defaults to 15; testing usually wants it faster.">ⓘ</span></label>
@@ -1209,7 +1209,7 @@
       </div>
       <div class="form-group sep-field-chaos" style="{{if not (boolDefault .Config.EnableSep false)}}display:none{{end}}">
         <label for="sep_image">SEP Image <span class="field-tip" data-tip="Docker image used by Ansible to run the SEP side-car container.">ⓘ</span></label>
-        <input type="text" id="sep_image" name="sep_image" value="{{strDefault .Config.SepImage "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"}}">
+        <input type="text" id="sep_image" name="sep_image" value="{{strDefault .Config.SepImage .DefaultImages.Sep}}">
       </div>
       <div class="form-group sep-field-chaos" style="{{if not (boolDefault .Config.EnableSep false)}}display:none{{end}}">
         <label for="sep_inventory_sync_minutes">Inventory Sync (minutes) <span class="field-tip" data-tip="How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP. The shipped production profile defaults to 15; testing usually wants it faster.">ⓘ</span></label>
@@ -1585,7 +1585,7 @@
         </div>
         <div class="form-row">
           <div class="form-group">
-            {{$curImg := strDefault .Config.Image "ghcr.io/plebioda/pmm-client-node:3"}}
+            {{$curImg := strDefault .Config.Image $.DefaultImages.BareClient}}
             {{$isKnown := or (eq $curImg "ghcr.io/plebioda/pmm-client-node:3") (eq $curImg "ghcr.io/plebioda/pmm-client-node-rocky:3")}}
             <label>Image <span class="field-tip" data-tip="Must run real systemd as PID 1 to satisfy om_bootstrap's systemctl pre-check - the official percona/pmm-client image cannot. Pick Ubuntu or Rocky Linux, or paste any other image built the same way.">ⓘ</span></label>
             <select class="pmm-bare-client-image-select" onchange="togglePmmBareClientCustomImage(this)">
@@ -1782,6 +1782,14 @@ const PSMDB_IMAGES    = {{json .PSMDBImages}};
 const PBM_IMAGES      = {{json .PBMImages}};
 const PMM_CLIENT_IMAGES = {{json .PMMClientImages}};
 const PMM_SERVER_IMAGES = {{json .PMMImages}};
+// .env-configurable defaults for a brand-new block (see ui-go/env_defaults.go).
+// Only the fields with a namespace/tag split (pmmServer, pmmClient) need the
+// derived NS/TAG constants below; sep and bareClient are used as plain strings.
+const DEFAULT_IMAGES = {{json .DefaultImages}};
+const DEFAULT_PMM_SERVER_NS  = imageNamespaceOf(DEFAULT_IMAGES.pmmServer, 'percona');
+const DEFAULT_PMM_SERVER_TAG = imageTagOf(DEFAULT_IMAGES.pmmServer);
+const DEFAULT_PMM_CLIENT_NS  = imageNamespaceOf(DEFAULT_IMAGES.pmmClient, 'percona');
+const DEFAULT_PMM_CLIENT_TAG = imageTagOf(DEFAULT_IMAGES.pmmClient);
 const PSMDB_VERSIONS  = {{json .PSMDBVersions}};
 const OFFICIAL_MONGODB_VERSIONS = ['8.3', '8.2', '8.0', '7.0', '6.0'];
 const PBM_VERSIONS    = {{json .PBMVersions}};
@@ -2337,6 +2345,54 @@ function nextPmmBareClientName() {
   return 'pmm-client-node' + String(max + 1).padStart(2, '0');
 }
 
+// Mirror the "imageNamespace"/"imageTag" Go template funcs (main.go) so a
+// new block built client-side can default to the same .env-configured image
+// a server-rendered (already-saved) block would show.
+function imageNamespaceOf(image, def) {
+  if (!image) return def;
+  let withoutTag = image;
+  const lastColon = withoutTag.lastIndexOf(':');
+  const lastSlash = withoutTag.lastIndexOf('/');
+  if (lastColon >= 0 && lastColon > lastSlash) withoutTag = withoutTag.slice(0, lastColon);
+  const idx = withoutTag.lastIndexOf('/');
+  return idx >= 0 ? withoutTag.slice(0, idx) : def;
+}
+
+function imageTagOf(image) {
+  if (!image) return '';
+  const idx = image.lastIndexOf(':');
+  return idx >= 0 && idx < image.length - 1 ? image.slice(idx + 1) : image;
+}
+
+// Build a namespace-select + custom-input pair defaulting to defaultNs,
+// matching the markup the server renders for a saved block (this template's
+// own Go-side imageNamespace-based blocks) - so a namespace outside
+// percona/perconalab (e.g. .env pointing PMM_SERVER_IMAGE at a feature-build
+// tag under perconalab, or some other registry entirely) starts in "custom"
+// mode with the right value already filled in, not silently defaulted away.
+function buildNamespaceControl(defaultNs) {
+  const ns = defaultNs || 'percona';
+  const isCustom = ns !== 'percona' && ns !== 'perconalab';
+  return `<div class="image-namespace-row"><select class="docker-namespace-select" onchange="onDockerImageNamespaceChange(this)">` +
+    `<option value="percona"${!isCustom && ns === 'percona' ? ' selected' : ''}>percona</option>` +
+    `<option value="perconalab"${!isCustom && ns === 'perconalab' ? ' selected' : ''}>perconalab</option>` +
+    `<option value="__custom__"${isCustom ? ' selected' : ''}>custom</option></select>` +
+    `<input type="text" class="docker-namespace-custom" value="${isCustom ? escHtml(ns) : ''}" placeholder="namespace" style="${isCustom ? '' : 'display:none'}" oninput="onDockerImageNamespaceChange(this)"></div>`;
+}
+
+// Build a tag <select>'s options, defaulting to defaultTag even when it is
+// not among the known tags - mirrors setDockerImageOptions's own handling of
+// an unmatched current tag (main use there is re-rendering a saved value;
+// this is the same idea applied to a brand-new block's starting value).
+function buildTagOptions(knownTags, defaultTag, namespace, repo) {
+  const known = defaultTag && knownTags.includes(defaultTag);
+  let opts = knownTags.map(t => `<option value="${escHtml(t)}"${t === defaultTag ? ' selected' : ''}>${escHtml(namespace)}/${escHtml(repo)}:${escHtml(t)}</option>`).join('');
+  if (defaultTag && !known) {
+    opts = `<option value="${escHtml(defaultTag)}" selected>${escHtml(namespace)}/${escHtml(repo)}:${escHtml(defaultTag)}</option>` + opts;
+  }
+  return opts + `<option value="__custom__">Custom image…</option>`;
+}
+
 function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
@@ -2622,15 +2678,15 @@ function selectedPmmServerImageValue() {
 function buildDockerImageRows(type) {
   if (type !== 'cluster' && type !== 'replset') return '';
   const namespaceControl = `<div class="image-namespace-row"><select class="docker-namespace-select" onchange="onDockerImageNamespaceChange(this)"><option value="percona" selected>percona</option><option value="perconalab">perconalab</option><option value="__custom__">custom</option></select><input type="text" class="docker-namespace-custom" placeholder="namespace" style="display:none" oninput="onDockerImageNamespaceChange(this)"></div>`;
+  const pmmClientNamespaceControl = buildNamespaceControl(DEFAULT_PMM_CLIENT_NS);
   const psmdbSel = PSMDB_IMAGES.map(t => `<option value="${escHtml(t)}"${t === 'latest' ? ' selected' : ''}>percona/percona-server-mongodb:${escHtml(t)}</option>`).join('') +
     `<option value="__custom__">Custom…</option>`;
   const pbmSel   = PBM_IMAGES.map(t => `<option value="${escHtml(t)}"${t === 'latest' ? ' selected' : ''}>percona/percona-backup-mongodb:${escHtml(t)}</option>`).join('') +
     `<option value="__custom__">Custom…</option>`;
-  const pmmcSel  = PMM_CLIENT_IMAGES.map(t => `<option value="${escHtml(t)}"${t === 'latest' ? ' selected' : ''}>percona/pmm-client:${escHtml(t)}</option>`).join('') +
-    `<option value="__custom__">Custom…</option>`;
-  const makeImageGroup = (label, tip, selectName, options, dataGroup, repo) => `
+  const pmmcSel  = buildTagOptions(PMM_CLIENT_IMAGES, DEFAULT_PMM_CLIENT_TAG, DEFAULT_PMM_CLIENT_NS, 'pmm-client');
+  const makeImageGroup = (label, tip, selectName, options, dataGroup, repo, nsControl) => `
     <div class="form-group image-field" data-image-repo="${repo}"${dataGroup ? ` data-image-group="${dataGroup}" style="display:none"` : ''}><label>${label} <span class="field-tip" data-tip="${tip}">ⓘ</span></label>
-      ${namespaceControl}
+      ${nsControl || namespaceControl}
       <div class="image-select-wrapper">
         <select name="${type}_${selectName}" class="docker-tag-select" data-image-repo="${repo}" onchange="toggleCustomImageInput(this)">${options}</select>
         <input type="text" class="custom-image-input" name="${type}_${selectName}_custom"
@@ -2652,7 +2708,7 @@ function buildDockerImageRows(type) {
     <div class="form-row">
       ${makeImageGroup('PSMDB Image', 'Percona Server for MongoDB Docker image tag for nodes in this block.', 'psmdb_image[]', psmdbSel, null, 'percona-server-mongodb')}
       ${makeImageGroup('PBM Image', 'Percona Backup for MongoDB Docker image tag for backup agents.', 'pbm_image[]', pbmSel, 'pbm', 'percona-backup-mongodb')}
-      ${makeImageGroup('PMM Client Image', 'PMM Client Docker image tag for monitoring nodes.', 'pmm_client_image[]', pmmcSel, 'pmm', 'pmm-client')}
+      ${makeImageGroup('PMM Client Image', 'PMM Client Docker image tag for monitoring nodes.', 'pmm_client_image[]', pmmcSel, 'pmm', 'pmm-client', pmmClientNamespaceControl)}
     </div>`;
 }
 
@@ -3022,10 +3078,9 @@ function addPmmServer() {
     <div class="customize-body" style="display:none">
       <div class="form-row">
         <div class="form-group image-field" data-image-repo="pmm-server"><label>PMM Server Image <span class="field-tip" data-tip="Percona PMM Server Docker image tag.">ⓘ</span></label>
-          <div class="image-namespace-row"><select class="docker-namespace-select" onchange="onDockerImageNamespaceChange(this)"><option value="percona" selected>percona</option><option value="perconalab">perconalab</option><option value="__custom__">custom</option></select><input type="text" class="docker-namespace-custom" placeholder="namespace" style="display:none" oninput="onDockerImageNamespaceChange(this)"></div>
+          ${buildNamespaceControl(DEFAULT_PMM_SERVER_NS)}
           <select name="pmm_server_image[]" class="docker-tag-select" data-image-repo="pmm-server" onchange="toggleCustomImageInput(this)">
-            ${PMM_SERVER_IMAGES.map(t => `<option value="${escHtml(t)}"${t === 'latest' ? ' selected' : ''}>percona/pmm-server:${escHtml(t)}</option>`).join('')}
-            <option value="__custom__">Custom image…</option>
+            ${buildTagOptions(PMM_SERVER_IMAGES, DEFAULT_PMM_SERVER_TAG, DEFAULT_PMM_SERVER_NS, 'pmm-server')}
           </select>
           <input type="text" class="custom-image-input" name="pmm_server_image_custom" placeholder="registry/repo:tag" style="display:none;margin-top:0.3rem" oninput="syncCustomImageOption(this)"></div>
         <div class="form-group"><label>PMM Port <span class="field-tip" data-tip="Host port exposed for the PMM Server HTTPS interface (default: 8443).">ⓘ</span></label>
@@ -3042,7 +3097,7 @@ function addPmmServer() {
             Deploy SEP + OpenManager side-car <span class="field-tip" data-tip="Runs the SEP (Services Enablement Platform) side-car alongside this PMM server and enables PMM's OpenManager integration.">ⓘ</span></label></div>
         <div class="form-group sep-field sep-image-field" style="display:none">
           <label>SEP Image <span class="field-tip" data-tip="SEP side-car Docker image tag.">ⓘ</span></label>
-          <input type="text" name="pmm_server_sep_image[]" value="ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"></div>
+          <input type="text" name="pmm_server_sep_image[]" value="${escHtml(DEFAULT_IMAGES.sep)}"></div>
         <div class="form-group sep-field" style="display:none">
           <label>Inventory Sync (minutes) <span class="field-tip" data-tip="How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP.">ⓘ</span></label>
           <input type="number" name="pmm_server_sep_sync_minutes[]" value="1" min="1"></div>
@@ -3068,12 +3123,16 @@ function addPmmBareClient() {
     <div class="form-row">
       <div class="form-group">
         <label>Image <span class="field-tip" data-tip="Must run real systemd as PID 1 to satisfy om_bootstrap's systemctl pre-check - the official percona/pmm-client image cannot. Pick Ubuntu or Rocky Linux, or paste any other image built the same way.">ⓘ</span></label>
-        <select class="pmm-bare-client-image-select" onchange="togglePmmBareClientCustomImage(this)">
-          <option value="ghcr.io/plebioda/pmm-client-node:3" selected>Ubuntu (ghcr.io/plebioda/pmm-client-node:3)</option>
-          <option value="ghcr.io/plebioda/pmm-client-node-rocky:3">Rocky Linux (ghcr.io/plebioda/pmm-client-node-rocky:3)</option>
-          <option value="__custom__">Custom image…</option>
+        ${(() => {
+          const def = DEFAULT_IMAGES.bareClient;
+          const known = def === 'ghcr.io/plebioda/pmm-client-node:3' || def === 'ghcr.io/plebioda/pmm-client-node-rocky:3';
+          return `<select class="pmm-bare-client-image-select" onchange="togglePmmBareClientCustomImage(this)">
+          <option value="ghcr.io/plebioda/pmm-client-node:3"${def === 'ghcr.io/plebioda/pmm-client-node:3' ? ' selected' : ''}>Ubuntu (ghcr.io/plebioda/pmm-client-node:3)</option>
+          <option value="ghcr.io/plebioda/pmm-client-node-rocky:3"${def === 'ghcr.io/plebioda/pmm-client-node-rocky:3' ? ' selected' : ''}>Rocky Linux (ghcr.io/plebioda/pmm-client-node-rocky:3)</option>
+          <option value="__custom__"${known ? '' : ' selected'}>Custom image…</option>
         </select>
-        <input type="text" name="pmm_bare_client_image[]" class="pmm-bare-client-image-custom" placeholder="registry/repo:tag" style="display:none;margin-top:0.3rem">
+        <input type="text" name="pmm_bare_client_image[]" class="pmm-bare-client-image-custom" placeholder="registry/repo:tag" value="${known ? '' : escHtml(def)}" style="${known ? 'display:none' : ''};margin-top:0.3rem">`;
+        })()}
       </div>
     </div>`;
   document.getElementById('pmm-bare-clients-container').appendChild(c);
@@ -3655,7 +3714,7 @@ document.getElementById('config-form').addEventListener('submit', async (e) => {
       if (!name) return;
       config.pmm_servers[name] = {
         env_tag: 'test',
-        pmm_server_image: getBlockImageValue(block, 'pmm_server_image[]', 'pmm-server') || 'percona/pmm-server:latest',
+        pmm_server_image: getBlockImageValue(block, 'pmm_server_image[]', 'pmm-server') || DEFAULT_IMAGES.pmmServer,
         pmm_port: 8443,
         pmm_external_port: parseInt(getBlockFieldValue(block, 'pmm_server_port[]')) || 8443,
         // pmm_server_user/pwd not set here – they use the Terraform defaults
@@ -3672,7 +3731,7 @@ document.getElementById('config-form').addEventListener('submit', async (e) => {
       const name = getBlockFieldValue(block, 'pmm_bare_client_name[]').trim();
       if (!name) return;
       config.pmm_bare_clients[name] = {
-        image: getPmmBareClientImage(block) || 'ghcr.io/plebioda/pmm-client-node:3',
+        image: getPmmBareClientImage(block) || DEFAULT_IMAGES.bareClient,
       };
     });
 

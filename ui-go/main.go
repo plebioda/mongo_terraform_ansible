@@ -450,6 +450,7 @@ func main() {
 
 	terraformDir = filepath.Join(baseDir, "..", "terraform")
 	ansibleDir = filepath.Join(baseDir, "..", "ansible")
+	loadDefaultImagesFromEnvFile(filepath.Join(baseDir, "..", ".env"))
 	stateFile = filepath.Join(baseDir, "environments.json")
 	settingsFile = filepath.Join(baseDir, "settings.json")
 	jobsDir = filepath.Join(baseDir, "jobs")

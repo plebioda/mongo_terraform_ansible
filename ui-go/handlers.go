@@ -293,6 +293,7 @@ func configureHandler(w http.ResponseWriter, r *http.Request) {
 		PSMDBImages:                   cachedPSMDBImages(),
 		PBMImages:                     cachedPBMImages(),
 		PMMClientImages:               cachedPMMClientImages(),
+		DefaultImages:                 defaultImages,
 		SortedClusters:                sortedClusters(cfg.Clusters),
 		SortedReplsets:                sortedReplsets(cfg.Replsets),
 		SortedPmmServers:              sortedPmmServers(cfg.PmmServers),
