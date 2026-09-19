@@ -4,8 +4,11 @@ data "docker_registry_image" "minio" {
 }
 
 resource "docker_image" "minio" {
-  name          = data.docker_registry_image.minio.name
-  pull_triggers = [data.docker_registry_image.minio.sha256_digest]
+  name = data.docker_registry_image.minio.name
+  # Keyed on the tag, not the live registry digest: a plan-time digest read
+  # can look "changed" with nothing really different, which combined with
+  # replace_triggered_by would recreate the container on every apply.
+  pull_triggers = [var.minio_image]
   keep_locally  = true
 }
 
@@ -15,7 +18,7 @@ data "docker_registry_image" "minio_mc" {
 }
 resource "docker_image" "minio_mc" {
   name          = data.docker_registry_image.minio_mc.name
-  pull_triggers = [data.docker_registry_image.minio_mc.sha256_digest]
+  pull_triggers = [var.minio_mc_image]
   keep_locally  = true
 }
 

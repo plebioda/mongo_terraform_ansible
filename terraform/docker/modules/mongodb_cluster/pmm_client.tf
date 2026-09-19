@@ -8,6 +8,6 @@ locals {
 
 resource "docker_image" "pmm_client" {
   name          = "${local.pmm_client_repository}@${data.docker_registry_image.pmm_client.sha256_digest}"
-  pull_triggers = [data.docker_registry_image.pmm_client.sha256_digest]
+  pull_triggers = [var.pmm_client_image]
   keep_locally  = true
 }

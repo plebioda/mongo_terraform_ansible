@@ -4,8 +4,13 @@ data "docker_registry_image" "ldap" {
 }
 
 resource "docker_image" "ldap" {
-  name          = data.docker_registry_image.ldap.name
-  pull_triggers = [data.docker_registry_image.ldap.sha256_digest]
+  name = data.docker_registry_image.ldap.name
+  # Keyed on the configured tag, not the live registry digest: a data source
+  # re-read on every plan can report a "changed" digest with nothing actually
+  # different (moving tags, multi-arch manifest quirks), which combined with
+  # replace_triggered_by below would recreate the container - and anything
+  # only living in its writable layer - on every apply.
+  pull_triggers = [var.ldap_image]
   keep_locally  = true
 }
 
@@ -78,8 +83,9 @@ data "docker_registry_image" "ldap_admin" {
 }
 
 resource "docker_image" "ldap_admin" {
-  name          = data.docker_registry_image.ldap_admin.name
-  pull_triggers = [data.docker_registry_image.ldap_admin.sha256_digest]
+  name = data.docker_registry_image.ldap_admin.name
+  # See docker_image.ldap above: keyed on the tag, not the live digest.
+  pull_triggers = [var.ldap_admin_image]
   keep_locally  = true
 }
 

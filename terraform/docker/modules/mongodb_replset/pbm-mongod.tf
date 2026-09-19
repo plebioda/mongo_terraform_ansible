@@ -15,8 +15,12 @@ data "docker_registry_image" "psmdb" {
 }
 
 resource "docker_image" "psmdb" {
-  name          = data.docker_registry_image.psmdb.name
-  pull_triggers = [data.docker_registry_image.psmdb.sha256_digest]
+  name = data.docker_registry_image.psmdb.name
+  # Keyed on the tag, not the live registry digest - see docker_image.client
+  # in modules/pmm_bare_client for why: a digest read at plan time can look
+  # "changed" with nothing really different, which combined with
+  # replace_triggered_by would recreate the container on every apply.
+  pull_triggers = [var.psmdb_image]
   keep_locally  = true
 }
 
@@ -26,7 +30,7 @@ data "docker_registry_image" "pbm" {
 
 resource "docker_image" "pbm" {
   name          = data.docker_registry_image.pbm.name
-  pull_triggers = [data.docker_registry_image.pbm.sha256_digest]
+  pull_triggers = [var.pbm_image]
   keep_locally  = true
 }
 
@@ -36,7 +40,7 @@ data "docker_registry_image" "base_os" {
 
 resource "docker_image" "base_os" {
   name          = data.docker_registry_image.base_os.name
-  pull_triggers = [data.docker_registry_image.base_os.sha256_digest]
+  pull_triggers = [var.base_os_image]
   keep_locally  = true
 }
 

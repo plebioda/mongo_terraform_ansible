@@ -4,8 +4,12 @@ data "docker_registry_image" "renderer" {
 }
 
 resource "docker_image" "renderer" {
-  name          = data.docker_registry_image.renderer.name
-  pull_triggers = [data.docker_registry_image.renderer.sha256_digest]
+  name = data.docker_registry_image.renderer.name
+  # Keyed on the tag, not the live registry digest - see docker_image.client
+  # in modules/pmm_bare_client for why: a digest read at plan time can look
+  # "changed" with nothing really different, which combined with
+  # replace_triggered_by would recreate the container on every apply.
+  pull_triggers = [var.renderer_image]
   keep_locally  = true
 }
 
@@ -33,7 +37,7 @@ data "docker_registry_image" "watchtower" {
 resource "docker_image" "watchtower" {
   name          = data.docker_registry_image.watchtower.name
   platform      = "linux/amd64"
-  pull_triggers = [data.docker_registry_image.watchtower.sha256_digest]
+  pull_triggers = [var.watchtower_image]
   keep_locally  = true
 }
 
@@ -72,7 +76,7 @@ data "docker_registry_image" "pmm" {
 resource "docker_image" "pmm" {
   name          = data.docker_registry_image.pmm.name
   platform      = "linux/amd64"
-  pull_triggers = [data.docker_registry_image.pmm.sha256_digest]
+  pull_triggers = [var.pmm_server_image]
   keep_locally  = true
 }
 

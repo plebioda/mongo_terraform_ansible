@@ -3,8 +3,12 @@ data "docker_registry_image" "vault" {
 }
 
 resource "docker_image" "vault" {
-  name          = data.docker_registry_image.vault.name
-  pull_triggers = [data.docker_registry_image.vault.sha256_digest]
+  name = data.docker_registry_image.vault.name
+  # Keyed on the tag, not the live registry digest - see docker_image.client
+  # in modules/pmm_bare_client for why: a digest read at plan time can look
+  # "changed" with nothing really different, which combined with
+  # replace_triggered_by would recreate the container on every apply.
+  pull_triggers = [var.vault_image]
   keep_locally  = true
 }
 
