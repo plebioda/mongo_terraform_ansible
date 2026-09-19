@@ -150,7 +150,15 @@ variable "pmm_servers" {
     renderer_image    = optional(string, "grafana/grafana-image-renderer:latest")
     watchtower_image  = optional(string, "percona/watchtower:latest")
     network_name      = optional(string, "mongo-terraform")
-    bind_to_localhost = optional(bool, true) # Bind container ports to localhost (127.0.0.1) if true, otherwise to 0.0.0.0     
+    bind_to_localhost = optional(bool, true) # Bind container ports to localhost (127.0.0.1) if true, otherwise to 0.0.0.0
+    # SEP + OpenManager: deploy the SEP side-car alongside this PMM server and
+    # enable PMM's PMM_ENABLE_SEP/PMM_ENABLE_NOMAD integration. See
+    # modules/pmm_server/percona-pmm.tf for how the pieces fit together.
+    enable_sep                 = optional(bool, false)
+    sep_image                  = optional(string, "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2")
+    sep_tag                    = optional(string, "sep")
+    sep_port                   = optional(number, 9000)
+    sep_inventory_sync_minutes = optional(number, 1)
   }))
 
   default = {
@@ -165,6 +173,28 @@ variable "pmm_servers" {
     #       pmm_port = 443
     #     }
   }
+}
+
+######################
+# Bare PMM Clients
+######################
+
+# A PMM client with no database - see modules/pmm_bare_client's own header
+# comment for why this exists (om_bootstrap's dispatch targets). Not related
+# to clusters/replsets' own pmm_client_image, which is always a sidecar tied
+# to a specific mongod/mongos node.
+variable "pmm_bare_clients" {
+  description = "Bare PMM client hosts to deploy - no MongoDB, just PMM/Nomad agent"
+  type = map(object({
+    image           = optional(string, "ghcr.io/plebioda/pmm-client-node:3")
+    pmm_host        = optional(string, "pmm-server")
+    pmm_port        = optional(string, "8443")
+    pmm_server_user = optional(string, "admin")
+    pmm_server_pwd  = optional(string, "admin")
+    network_name    = optional(string, "mongo-terraform")
+  }))
+
+  default = {}
 }
 
 ###############

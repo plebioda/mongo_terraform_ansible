@@ -81,6 +81,40 @@ variable "pmm_access_control" {
   type        = string
 }
 
+#######################
+# SEP + OpenManager
+#######################
+
+variable "enable_sep" {
+  description = "Deploy the SEP (Services Enablement Platform) side-car and enable PMM's SEP/OpenManager integration alongside this PMM server"
+  default     = false
+  type        = bool
+}
+
+variable "sep_image" {
+  description = "Docker image for the SEP side-car"
+  default     = "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"
+  type        = string
+}
+
+variable "sep_tag" {
+  description = "Name suffix for the SEP side-car container (container is named <pmm_host>-<sep_tag>)"
+  default     = "sep"
+  type        = string
+}
+
+variable "sep_port" {
+  description = "Port SEP's own API listens on inside the docker network"
+  default     = 9000
+  type        = number
+}
+
+variable "sep_inventory_sync_minutes" {
+  description = "How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP, in minutes. The shipped production profile defaults to 15; testing usually wants it faster."
+  default     = 1
+  type        = number
+}
+
 ###############
 # Docker Images
 ###############

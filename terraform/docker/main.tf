@@ -125,21 +125,42 @@ module "mongodb_replsets" {
 }
 
 module "pmm_server" {
-  source            = "./modules/pmm_server"
-  for_each          = var.pmm_servers
-  pmm_host          = "${local.name_prefix}${each.key}"
-  domain_name       = each.value.domain_name
-  env_tag           = each.value.env_tag
-  pmm_server_image  = each.value.pmm_server_image
-  pmm_port          = each.value.pmm_port
-  pmm_external_port = each.value.pmm_external_port
-  watchtower_token  = each.value.watchtower_token
-  pmm_server_user   = each.value.pmm_server_user
-  pmm_server_pwd    = each.value.pmm_server_pwd
-  renderer_image    = each.value.renderer_image
-  watchtower_image  = each.value.watchtower_image
-  network_name      = "${local.name_prefix}${each.value.network_name}"
-  bind_to_localhost = each.value.bind_to_localhost
+  source                     = "./modules/pmm_server"
+  for_each                   = var.pmm_servers
+  pmm_host                   = "${local.name_prefix}${each.key}"
+  domain_name                = each.value.domain_name
+  env_tag                    = each.value.env_tag
+  pmm_server_image           = each.value.pmm_server_image
+  pmm_port                   = each.value.pmm_port
+  pmm_external_port          = each.value.pmm_external_port
+  watchtower_token           = each.value.watchtower_token
+  pmm_server_user            = each.value.pmm_server_user
+  pmm_server_pwd             = each.value.pmm_server_pwd
+  renderer_image             = each.value.renderer_image
+  watchtower_image           = each.value.watchtower_image
+  network_name               = "${local.name_prefix}${each.value.network_name}"
+  bind_to_localhost          = each.value.bind_to_localhost
+  enable_sep                 = each.value.enable_sep
+  sep_image                  = each.value.sep_image
+  sep_tag                    = each.value.sep_tag
+  sep_port                   = each.value.sep_port
+  sep_inventory_sync_minutes = each.value.sep_inventory_sync_minutes
+}
+
+module "pmm_bare_clients" {
+  source          = "./modules/pmm_bare_client"
+  for_each        = var.pmm_bare_clients
+  client_name     = "${local.name_prefix}${each.key}"
+  image           = each.value.image
+  pmm_host        = "${local.name_prefix}${each.value.pmm_host}"
+  pmm_port        = each.value.pmm_port
+  pmm_server_user = each.value.pmm_server_user
+  pmm_server_pwd  = each.value.pmm_server_pwd
+  network_name    = "${local.name_prefix}${each.value.network_name}"
+
+  depends_on = [
+    module.pmm_server
+  ]
 }
 
 module "minio_server" {

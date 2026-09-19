@@ -9,6 +9,7 @@ ssh_config
 .DS_Store
 *.tfvars
 .ansible_facts_cache/
+.env
 
 # Web UI runtime artifacts
 ui/environments.json
@@ -26,3 +27,8 @@ ui-go/mongodeploy
 # Terraform-generated per-environment connection files
 terraform/**/*_inventory_*
 terraform/**/*_ssh_config_*
+
+# SEP's derived internal API token (see modules/pmm_server/percona-pmm.tf) -
+# written directly to disk by a local-exec provisioner, not by Terraform
+# itself, so it needs its own ignore rule
+terraform/docker/modules/pmm_server/.sep-token-*
