@@ -174,6 +174,20 @@ func writeTfvars(envID, platform string, cfg Config) error {
 			writeOptInt("pmm_cpu_cores", cfg.PmmCpuCores)
 			writeOptInt("pmm_memory_gb", cfg.PmmMemoryGb)
 			writeOptStr("pmm_image", cfg.PmmImage)
+			// SEP + OpenManager
+			if cfg.EnableSep != nil {
+				writeVar("enable_sep", *cfg.EnableSep)
+			}
+			writeOptStr("sep_image", cfg.SepImage)
+			writeOptInt("sep_inventory_sync_minutes", cfg.SepInventorySyncMinutes)
+			// Bare PMM clients
+			writeOptInt("pmm_bare_client_ubuntu_count", cfg.PmmBareClientUbuntuCount)
+			writeOptInt("pmm_bare_client_rocky_count", cfg.PmmBareClientRockyCount)
+			writeOptStr("pmm_bare_client_ubuntu_os_image", cfg.PmmBareClientUbuntuOsImage)
+			writeOptStr("pmm_bare_client_rocky_os_image", cfg.PmmBareClientRockyOsImage)
+			writeOptInt("pmm_bare_client_cpu_cores", cfg.PmmBareClientCpuCores)
+			writeOptInt("pmm_bare_client_memory_gb", cfg.PmmBareClientMemoryGb)
+			writeOptInt("pmm_bare_client_volume_size", cfg.PmmBareClientVolumeSize)
 			// Minio
 			enableMinio := cfg.EnableMinio != nil && *cfg.EnableMinio
 			if cfg.EnableMinio != nil {
@@ -478,6 +492,43 @@ func writeTfvars(envID, platform string, cfg Config) error {
 					write(fmt.Sprintf("    pmm_server_pwd = %s", formatHCLVal(s.PmmServerPwd)))
 				}
 				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(s.BindToLocalhost)))
+				if s.EnableSep {
+					write("    enable_sep = true")
+					if s.SepImage != "" {
+						write(fmt.Sprintf("    sep_image = %s", formatHCLVal(s.SepImage)))
+					}
+					if s.SepInventorySyncMinutes != 0 {
+						write(fmt.Sprintf("    sep_inventory_sync_minutes = %s", formatHCLVal(s.SepInventorySyncMinutes)))
+					}
+				}
+				write("  }")
+			}
+			write("}")
+		}
+
+		write("")
+		if len(cfg.PmmBareClients) == 0 {
+			write("pmm_bare_clients = {}")
+		} else {
+			write("pmm_bare_clients = {")
+			for _, ns := range sortedPmmBareClients(cfg.PmmBareClients) {
+				n, s := ns.Name, ns.Config
+				write(fmt.Sprintf("  %q = {", n))
+				if s.Image != "" {
+					write(fmt.Sprintf("    image = %s", formatHCLVal(s.Image)))
+				}
+				if s.PmmHost != "" {
+					write(fmt.Sprintf("    pmm_host = %s", formatHCLVal(s.PmmHost)))
+				}
+				if s.PmmPort != "" {
+					write(fmt.Sprintf("    pmm_port = %s", formatHCLVal(s.PmmPort)))
+				}
+				if s.PmmServerUser != "" {
+					write(fmt.Sprintf("    pmm_server_user = %s", formatHCLVal(s.PmmServerUser)))
+				}
+				if s.PmmServerPwd != "" {
+					write(fmt.Sprintf("    pmm_server_pwd = %s", formatHCLVal(s.PmmServerPwd)))
+				}
 				write("  }")
 			}
 			write("}")

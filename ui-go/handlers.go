@@ -298,6 +298,7 @@ func configureHandler(w http.ResponseWriter, r *http.Request) {
 		SortedPmmServers:              sortedPmmServers(cfg.PmmServers),
 		SortedMinio:                   sortedMinioServers(cfg.MinioServers),
 		SortedLdap:                    sortedLdapServers(cfg.LdapServers),
+		SortedPmmBareClients:          sortedPmmBareClients(cfg.PmmBareClients),
 	})
 }
 
@@ -1744,6 +1745,22 @@ func environmentActionHandler(w http.ResponseWriter, r *http.Request) {
 				jsonError(w, 400, "unsupported topology change: "+strings.Join(unsupported, "; "))
 				return
 			}
+		}
+		if platform == "docker" && dockerConfigEnablesSep(env.Config) {
+			// PMM_SEP_TOKEN cannot be known on the first apply (it must equal
+			// SEP's own derived internal token, computed from a secret PMM
+			// mints on its own first boot - see
+			// modules/pmm_server/percona-pmm.tf's own comment). A second
+			// apply picks up the now-derived token and recreates only the
+			// pmm-server container. Chained here so Deploy stays a single
+			// user-facing action instead of requiring a second manual click -
+			// confirmed the hard way, twice, with a real user reporting
+			// OpenManager still unavailable after the first apply "succeeded".
+			shellCmd += fmt.Sprintf(
+				" && terraform apply %s -var-file=%s",
+				terraformApplyFlags,
+				shellQuote(varfile),
+			)
 		}
 		cmd = []string{"bash", "-c", shellCmd}
 

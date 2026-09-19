@@ -1118,6 +1118,22 @@
                 Bind to localhost only</label>
             </div>
           </div>
+          <div class="form-row">
+            <div class="form-group form-group-checkbox">
+              <label><input type="checkbox" name="pmm_server_enable_sep[]" value="1"
+                            {{if .Config.EnableSep}}checked{{end}}
+                            onchange="this.closest('.customize-body').querySelectorAll('.sep-field').forEach(el => el.style.display = this.checked ? '' : 'none')">
+                Deploy SEP + OpenManager side-car <span class="field-tip" data-tip="Runs the SEP (Services Enablement Platform) side-car alongside this PMM server and enables PMM's OpenManager integration - required for om_bootstrap to dispatch MongoDB replica-set bootstrap runs onto bare PMM client hosts.">ⓘ</span></label>
+            </div>
+            <div class="form-group sep-field sep-image-field" style="{{if not .Config.EnableSep}}display:none{{end}}">
+              <label>SEP Image <span class="field-tip" data-tip="SEP side-car Docker image tag.">ⓘ</span></label>
+              <input type="text" name="pmm_server_sep_image[]" value="{{strDefault .Config.SepImage "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"}}" placeholder="ghcr.io/plebioda/sep:PMM-15347-om-integration-v2">
+            </div>
+            <div class="form-group sep-field" style="{{if not .Config.EnableSep}}display:none{{end}}">
+              <label>Inventory Sync (minutes) <span class="field-tip" data-tip="How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP. The shipped production profile defaults to 15; testing usually wants it faster.">ⓘ</span></label>
+              <input type="number" name="pmm_server_sep_sync_minutes[]" value="{{intDefault .Config.SepInventorySyncMinutes 1}}" min="1">
+            </div>
+          </div>
         </div><!-- .customize-body -->
       </div>
       {{end}}
@@ -1182,6 +1198,22 @@
         <label for="pmm_port">PMM Port <span class="field-tip" data-tip="HTTPS port for the PMM UI. Use 8443 for PMM 3, 443 for PMM 2.">ⓘ</span></label>
         <input type="number" id="pmm_port" name="pmm_port"
                value="{{intDefault .Config.PmmPort 8443}}">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group form-group-checkbox">
+        <label><input type="checkbox" id="enable_sep" name="enable_sep"
+                      {{if boolDefault .Config.EnableSep false}}checked{{end}}
+                      onchange="document.querySelectorAll('.sep-field-chaos').forEach(el => el.style.display = this.checked ? '' : 'none')">
+          Deploy SEP + OpenManager side-car <span class="field-tip" data-tip="Runs the SEP (Services Enablement Platform) side-car on the PMM VM and enables PMM's OpenManager integration - required for om_bootstrap to dispatch MongoDB replica-set bootstrap runs onto bare PMM client hosts.">ⓘ</span></label>
+      </div>
+      <div class="form-group sep-field-chaos" style="{{if not (boolDefault .Config.EnableSep false)}}display:none{{end}}">
+        <label for="sep_image">SEP Image <span class="field-tip" data-tip="Docker image used by Ansible to run the SEP side-car container.">ⓘ</span></label>
+        <input type="text" id="sep_image" name="sep_image" value="{{strDefault .Config.SepImage "ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"}}">
+      </div>
+      <div class="form-group sep-field-chaos" style="{{if not (boolDefault .Config.EnableSep false)}}display:none{{end}}">
+        <label for="sep_inventory_sync_minutes">Inventory Sync (minutes) <span class="field-tip" data-tip="How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP. The shipped production profile defaults to 15; testing usually wants it faster.">ⓘ</span></label>
+        <input type="number" id="sep_inventory_sync_minutes" name="sep_inventory_sync_minutes" value="{{intDefault .Config.SepInventorySyncMinutes 1}}" min="1">
       </div>
     </div>
     <div class="form-row">
@@ -1396,6 +1428,31 @@
       </div>
     </div>
   </section>
+
+  <!-- ──────────── Bare PMM Clients (CHAOS only) ──────────── -->
+  <section class="form-section">
+    <div class="section-header">
+      <h2>Bare PMM Clients</h2>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="pmm_bare_client_ubuntu_count">Ubuntu clients <span class="field-tip" data-tip="Number of bare PMM client VMs to provision on Ubuntu.">ⓘ</span></label>
+        <input type="number" id="pmm_bare_client_ubuntu_count" name="pmm_bare_client_ubuntu_count" value="{{intDefault .Config.PmmBareClientUbuntuCount 0}}" min="0">
+      </div>
+      <div class="form-group">
+        <label for="pmm_bare_client_rocky_count">Rocky clients <span class="field-tip" data-tip="Number of bare PMM client VMs to provision on Rocky Linux.">ⓘ</span></label>
+        <input type="number" id="pmm_bare_client_rocky_count" name="pmm_bare_client_rocky_count" value="{{intDefault .Config.PmmBareClientRockyCount 0}}" min="0">
+      </div>
+      <div class="form-group">
+        <label for="pmm_bare_client_cpu_cores">vCPU <span class="field-tip" data-tip="Number of virtual CPUs per bare client VM.">ⓘ</span></label>
+        <input type="number" id="pmm_bare_client_cpu_cores" name="pmm_bare_client_cpu_cores" value="{{intDefault .Config.PmmBareClientCpuCores 2}}">
+      </div>
+      <div class="form-group">
+        <label for="pmm_bare_client_memory_gb">Memory (GB) <span class="field-tip" data-tip="Memory size per bare client VM.">ⓘ</span></label>
+        <input type="number" id="pmm_bare_client_memory_gb" name="pmm_bare_client_memory_gb" value="{{intDefault .Config.PmmBareClientMemoryGb 4}}">
+      </div>
+    </div>
+  </section>
   {{end}}
 
   <!-- ──────────── Minio Servers (Docker only) ──────────── -->
@@ -1507,6 +1564,42 @@
       </div>
       {{end}}
     </div>
+  </section>
+
+  <!-- ──────────── Bare PMM Clients (Docker only) ──────────── -->
+  <section class="form-section">
+    <div class="section-header">
+      <h2>Bare PMM Clients</h2>
+    </div>
+    <div id="pmm-bare-clients-container">
+      {{range .SortedPmmBareClients}}
+      <div class="component-block">
+        <div class="component-block-header">
+          <div class="block-name-field">
+            <label class="block-name-label">Name</label>
+            <input type="text" name="pmm_bare_client_name[]" value="{{.Name}}" class="block-name-input" placeholder="pmm-client-node00" required>
+          </div>
+          <div class="block-header-actions">
+            <button type="button" class="btn btn-danger btn-sm" onclick="removeBlock(this)">Remove</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            {{$curImg := strDefault .Config.Image "ghcr.io/plebioda/pmm-client-node:3"}}
+            {{$isKnown := or (eq $curImg "ghcr.io/plebioda/pmm-client-node:3") (eq $curImg "ghcr.io/plebioda/pmm-client-node-rocky:3")}}
+            <label>Image <span class="field-tip" data-tip="Must run real systemd as PID 1 to satisfy om_bootstrap's systemctl pre-check - the official percona/pmm-client image cannot. Pick Ubuntu or Rocky Linux, or paste any other image built the same way.">ⓘ</span></label>
+            <select class="pmm-bare-client-image-select" onchange="togglePmmBareClientCustomImage(this)">
+              <option value="ghcr.io/plebioda/pmm-client-node:3" {{if eq $curImg "ghcr.io/plebioda/pmm-client-node:3"}}selected{{end}}>Ubuntu (ghcr.io/plebioda/pmm-client-node:3)</option>
+              <option value="ghcr.io/plebioda/pmm-client-node-rocky:3" {{if eq $curImg "ghcr.io/plebioda/pmm-client-node-rocky:3"}}selected{{end}}>Rocky Linux (ghcr.io/plebioda/pmm-client-node-rocky:3)</option>
+              <option value="__custom__" {{if not $isKnown}}selected{{end}}>Custom image…</option>
+            </select>
+            <input type="text" name="pmm_bare_client_image[]" class="pmm-bare-client-image-custom" placeholder="registry/repo:tag" value="{{if not $isKnown}}{{$curImg}}{{end}}" style="{{if $isKnown}}display:none{{end}};margin-top:0.3rem">
+          </div>
+        </div>
+      </div>
+      {{end}}
+    </div>
+    <button type="button" class="btn btn-outline btn-sm" onclick="addPmmBareClient()">+ Add bare PMM client</button>
   </section>
   {{end}}
 
@@ -2235,6 +2328,15 @@ function nextReplsetName() {
   return 'rs' + String(max + 1).padStart(2, '0');
 }
 
+function nextPmmBareClientName() {
+  let max = 0;
+  document.querySelectorAll('#pmm-bare-clients-container input[name="pmm_bare_client_name[]"]').forEach(el => {
+    const m = el.value.match(/^pmm-client-node(\d+)$/);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  });
+  return 'pmm-client-node' + String(max + 1).padStart(2, '0');
+}
+
 function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
@@ -2281,6 +2383,22 @@ function syncCustomImageOption(input) {
   const wrapper = input.closest('.image-field') || input.parentElement;
   const sel = wrapper.querySelector('select[name="pmm_image"]') || wrapper.querySelector('select');
   sel.value = '__custom__';
+}
+
+function togglePmmBareClientCustomImage(sel) {
+  const input = sel.parentElement.querySelector('.pmm-bare-client-image-custom');
+  input.style.display = sel.value === '__custom__' ? '' : 'none';
+  if (sel.value === '__custom__') input.focus();
+}
+
+function getPmmBareClientImage(block) {
+  const sel = block.querySelector('.pmm-bare-client-image-select');
+  if (!sel) return '';
+  if (sel.value === '__custom__') {
+    const ci = block.querySelector('.pmm-bare-client-image-custom');
+    return ci ? ci.value.trim() : '';
+  }
+  return sel.value;
 }
 
 function getImageValue(wrapper) {
@@ -2917,8 +3035,48 @@ function addPmmServer() {
         <div class="form-group form-group-checkbox">
           <label><input type="checkbox" name="pmm_server_bind_localhost[]" value="1" checked> Bind to localhost only</label></div>
       </div>
+      <div class="form-row">
+        <div class="form-group form-group-checkbox">
+          <label><input type="checkbox" name="pmm_server_enable_sep[]" value="1"
+                        onchange="this.closest('.customize-body').querySelectorAll('.sep-field').forEach(el => el.style.display = this.checked ? '' : 'none')">
+            Deploy SEP + OpenManager side-car <span class="field-tip" data-tip="Runs the SEP (Services Enablement Platform) side-car alongside this PMM server and enables PMM's OpenManager integration.">ⓘ</span></label></div>
+        <div class="form-group sep-field sep-image-field" style="display:none">
+          <label>SEP Image <span class="field-tip" data-tip="SEP side-car Docker image tag.">ⓘ</span></label>
+          <input type="text" name="pmm_server_sep_image[]" value="ghcr.io/plebioda/sep:PMM-15347-om-integration-v2"></div>
+        <div class="form-group sep-field" style="display:none">
+          <label>Inventory Sync (minutes) <span class="field-tip" data-tip="How often SEP's PMMSyncer pulls PMM's node/service inventory into SEP.">ⓘ</span></label>
+          <input type="number" name="pmm_server_sep_sync_minutes[]" value="1" min="1"></div>
+      </div>
     </div>`;
   container.appendChild(c);
+}
+
+function addPmmBareClient() {
+  const name = nextPmmBareClientName();
+  const c = document.createElement('div');
+  c.className = 'component-block';
+  c.innerHTML = `
+    <div class="component-block-header">
+      <div class="block-name-field">
+        <label class="block-name-label">Name</label>
+        <input type="text" name="pmm_bare_client_name[]" value="${escHtml(name)}" class="block-name-input" placeholder="pmm-client-node00" required>
+      </div>
+      <div class="block-header-actions">
+        <button type="button" class="btn btn-danger btn-sm" onclick="removeBlock(this)">Remove</button>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Image <span class="field-tip" data-tip="Must run real systemd as PID 1 to satisfy om_bootstrap's systemctl pre-check - the official percona/pmm-client image cannot. Pick Ubuntu or Rocky Linux, or paste any other image built the same way.">ⓘ</span></label>
+        <select class="pmm-bare-client-image-select" onchange="togglePmmBareClientCustomImage(this)">
+          <option value="ghcr.io/plebioda/pmm-client-node:3" selected>Ubuntu (ghcr.io/plebioda/pmm-client-node:3)</option>
+          <option value="ghcr.io/plebioda/pmm-client-node-rocky:3">Rocky Linux (ghcr.io/plebioda/pmm-client-node-rocky:3)</option>
+          <option value="__custom__">Custom image…</option>
+        </select>
+        <input type="text" name="pmm_bare_client_image[]" class="pmm-bare-client-image-custom" placeholder="registry/repo:tag" style="display:none;margin-top:0.3rem">
+      </div>
+    </div>`;
+  document.getElementById('pmm-bare-clients-container').appendChild(c);
 }
 
 function addMinioServer() {
@@ -3003,6 +3161,9 @@ const numericFields = new Set([
   'minio_cpu_cores','minio_memory_gb','minio_volume_size',
   'minio_port','minio_console_port',
   'pmm_cpu_cores','pmm_memory_gb',
+  'sep_inventory_sync_minutes',
+  'pmm_bare_client_ubuntu_count','pmm_bare_client_rocky_count',
+  'pmm_bare_client_cpu_cores','pmm_bare_client_memory_gb','pmm_bare_client_volume_size',
 ]);
 
 function addAnsibleVar() {
@@ -3325,6 +3486,9 @@ document.getElementById('config-form').addEventListener('submit', async (e) => {
     'minio_port','minio_console_port',
     'minio_root_user','minio_root_password',
     'pmm_cpu_cores','pmm_memory_gb',
+    'sep_image','sep_inventory_sync_minutes',
+    'pmm_bare_client_ubuntu_count','pmm_bare_client_rocky_count',
+    'pmm_bare_client_cpu_cores','pmm_bare_client_memory_gb','pmm_bare_client_volume_size',
   ];
   for (const f of simpleFields) {
     const raw = fd.get(f);
@@ -3365,6 +3529,7 @@ document.getElementById('config-form').addEventListener('submit', async (e) => {
   }
   if (PLATFORM === 'chaos') {
     config.enable_minio = fd.has('enable_minio');
+    config.enable_sep = fd.has('enable_sep');
   }
 
   if (PLATFORM !== 'docker') {
@@ -3495,6 +3660,19 @@ document.getElementById('config-form').addEventListener('submit', async (e) => {
         pmm_external_port: parseInt(getBlockFieldValue(block, 'pmm_server_port[]')) || 8443,
         // pmm_server_user/pwd not set here – they use the Terraform defaults
         bind_to_localhost: getBlockChecked(block, 'pmm_server_bind_localhost[]'),
+        enable_sep: getBlockChecked(block, 'pmm_server_enable_sep[]'),
+        sep_image: getBlockFieldValue(block, 'pmm_server_sep_image[]') || undefined,
+        sep_inventory_sync_minutes: parseInt(getBlockFieldValue(block, 'pmm_server_sep_sync_minutes[]')) || undefined,
+      };
+    });
+
+    // Bare PMM Clients
+    config.pmm_bare_clients = {};
+    document.querySelectorAll('#pmm-bare-clients-container > .component-block').forEach(block => {
+      const name = getBlockFieldValue(block, 'pmm_bare_client_name[]').trim();
+      if (!name) return;
+      config.pmm_bare_clients[name] = {
+        image: getPmmBareClientImage(block) || 'ghcr.io/plebioda/pmm-client-node:3',
       };
     });
 

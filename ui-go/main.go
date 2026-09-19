@@ -322,6 +322,18 @@ func boolDefault(b *bool, def bool) bool {
 	return *b
 }
 
+// dockerConfigEnablesSep reports whether any Docker pmm_servers entry has
+// SEP + OpenManager enabled, so the deploy handler knows whether it needs to
+// chain a second `terraform apply` to pick up SEP's derived internal token.
+func dockerConfigEnablesSep(cfg Config) bool {
+	for _, svc := range cfg.PmmServers {
+		if svc.EnableSep {
+			return true
+		}
+	}
+	return false
+}
+
 func mongodbPackageLabel(cfg Config) string {
 	labels := map[string]bool{}
 	for _, rc := range cfg.Replsets {

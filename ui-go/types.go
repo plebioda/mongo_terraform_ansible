@@ -80,6 +80,23 @@ type PmmServerConfig struct {
 	PmmServerUser   string `json:"pmm_server_user,omitempty"`
 	PmmServerPwd    string `json:"pmm_server_pwd,omitempty"`
 	BindToLocalhost bool   `json:"bind_to_localhost,omitempty"`
+	// SEP + OpenManager: deploy the SEP side-car alongside this PMM server.
+	// See terraform/docker/modules/pmm_server/percona-pmm.tf.
+	EnableSep               bool   `json:"enable_sep,omitempty"`
+	SepImage                string `json:"sep_image,omitempty"`
+	SepInventorySyncMinutes int    `json:"sep_inventory_sync_minutes,omitempty"`
+}
+
+// PmmBareClientConfig maps to the Docker pmm_bare_clients map object type -
+// a PMM client host with no MongoDB role, for SEP's om_bootstrap app to
+// dispatch replica-set bootstrap runs onto. Unrelated to ClusterConfig's own
+// PmmClientImage, which is always a sidecar tied to a specific mongod node.
+type PmmBareClientConfig struct {
+	Image         string `json:"image,omitempty"`
+	PmmHost       string `json:"pmm_host,omitempty"`
+	PmmPort       string `json:"pmm_port,omitempty"`
+	PmmServerUser string `json:"pmm_server_user,omitempty"`
+	PmmServerPwd  string `json:"pmm_server_pwd,omitempty"`
 }
 
 // MinioServerConfig maps to the Docker minio_servers map object type.
@@ -188,6 +205,20 @@ type Config struct {
 	PmmCpuCores        int                 `json:"pmm_cpu_cores,omitempty"`
 	PmmMemoryGb        int                 `json:"pmm_memory_gb,omitempty"`
 
+	// SEP + OpenManager (CHAOS)
+	EnableSep               *bool  `json:"enable_sep,omitempty"`
+	SepImage                string `json:"sep_image,omitempty"`
+	SepInventorySyncMinutes int    `json:"sep_inventory_sync_minutes,omitempty"`
+
+	// Bare PMM clients (CHAOS) - see terraform/chaos/percona-pmm-bare-client.tf.
+	PmmBareClientUbuntuCount   int    `json:"pmm_bare_client_ubuntu_count,omitempty"`
+	PmmBareClientRockyCount    int    `json:"pmm_bare_client_rocky_count,omitempty"`
+	PmmBareClientUbuntuOsImage string `json:"pmm_bare_client_ubuntu_os_image,omitempty"`
+	PmmBareClientRockyOsImage  string `json:"pmm_bare_client_rocky_os_image,omitempty"`
+	PmmBareClientCpuCores      int    `json:"pmm_bare_client_cpu_cores,omitempty"`
+	PmmBareClientMemoryGb      int    `json:"pmm_bare_client_memory_gb,omitempty"`
+	PmmBareClientVolumeSize    int    `json:"pmm_bare_client_volume_size,omitempty"`
+
 	// Per-component instance types and disk sizes (cloud platforms only).
 	ShardsvrType         string `json:"shardsvr_type,omitempty"`
 	ShardsvrVolumeSize   int    `json:"shardsvr_volume_size,omitempty"`
@@ -207,9 +238,10 @@ type Config struct {
 	Replsets map[string]ReplsetConfig `json:"replsets"`
 
 	// Docker-specific service servers
-	PmmServers   map[string]PmmServerConfig   `json:"pmm_servers,omitempty"`
-	MinioServers map[string]MinioServerConfig `json:"minio_servers,omitempty"`
-	LdapServers  map[string]LdapServerConfig  `json:"ldap_servers,omitempty"`
+	PmmServers     map[string]PmmServerConfig     `json:"pmm_servers,omitempty"`
+	MinioServers   map[string]MinioServerConfig   `json:"minio_servers,omitempty"`
+	LdapServers    map[string]LdapServerConfig    `json:"ldap_servers,omitempty"`
+	PmmBareClients map[string]PmmBareClientConfig `json:"pmm_bare_clients,omitempty"`
 
 	// Ansible variable overrides passed via --extra-vars at playbook runtime.
 	AnsibleVars map[string]string `json:"ansible_vars,omitempty"`
@@ -263,6 +295,10 @@ type NamedMinioServer struct {
 type NamedLdapServer struct {
 	Name   string
 	Config LdapServerConfig
+}
+type NamedPmmBareClient struct {
+	Name   string
+	Config PmmBareClientConfig
 }
 
 func sortedClusters(m map[string]ClusterConfig) []NamedCluster {
@@ -330,6 +366,19 @@ func sortedLdapServers(m map[string]LdapServerConfig) []NamedLdapServer {
 	return out
 }
 
+func sortedPmmBareClients(m map[string]PmmBareClientConfig) []NamedPmmBareClient {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]NamedPmmBareClient, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, NamedPmmBareClient{k, m[k]})
+	}
+	return out
+}
+
 // ─── Template data structs ────────────────────────────────────────────────────
 
 type EnvEntry struct {
@@ -389,11 +438,12 @@ type ConfigureData struct {
 	PBMImages          []string
 	PMMClientImages    []string
 	// Pre-sorted for templates
-	SortedClusters   []NamedCluster
-	SortedReplsets   []NamedReplset
-	SortedPmmServers []NamedPmmServer
-	SortedMinio      []NamedMinioServer
-	SortedLdap       []NamedLdapServer
+	SortedClusters       []NamedCluster
+	SortedReplsets       []NamedReplset
+	SortedPmmServers     []NamedPmmServer
+	SortedMinio          []NamedMinioServer
+	SortedLdap           []NamedLdapServer
+	SortedPmmBareClients []NamedPmmBareClient
 }
 
 type EnvironmentData struct {

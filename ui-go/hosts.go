@@ -104,6 +104,13 @@ func guessDockerRole(name, prefix string) string {
 		return "pbm-cli"
 	case strings.HasSuffix(base, "-pmm-client"):
 		return "pmm-client"
+	case strings.HasSuffix(base, "-sep"):
+		return "sep"
+	// pmm_bare_clients map keys are user-chosen, unlike cluster/replset node
+	// names, so this only catches the "pmm-client-nodeNN" convention
+	// nextPmmBareClientName() (configure.html) generates by default.
+	case strings.HasPrefix(base, "pmm-client-node"):
+		return "pmm-bare-client"
 	case strings.HasSuffix(base, "-pmm"):
 		return "pmm"
 	case strings.Contains(base, "svr"):
@@ -133,8 +140,12 @@ func guessDockerGroup(name, prefix string) string {
 	switch guessDockerRole(name, prefix) {
 	case "pmm":
 		return "PMM"
+	case "sep":
+		return "SEP + OpenManager"
 	case "pmm-client":
 		return "PMM Clients"
+	case "pmm-bare-client":
+		return "Bare PMM Clients"
 	case "pbm-agent", "pbm-cli":
 		return "PBM"
 	case "ycsb":
@@ -418,6 +429,10 @@ func parseInventoryHosts(content, group, sshUser, sshPrivateKeyPath string) []Ho
 			role = "configsvr"
 		case strings.Contains(sec, "arb") || strings.Contains(sec, "arbiter"):
 			role = "arbiter"
+		// Checked before the generic "pmm" case below, which "pmm_bare_client"
+		// would otherwise also match.
+		case strings.Contains(sec, "pmm_bare_client"):
+			role = "pmm-bare-client"
 		case strings.Contains(sec, "pmm"):
 			role = "pmm"
 		case strings.Contains(sec, "minio"):
@@ -433,6 +448,8 @@ func parseInventoryHosts(content, group, sshUser, sshPrivateKeyPath string) []Ho
 			hostGroup = "Minio"
 		case "pmm":
 			hostGroup = "PMM"
+		case "pmm-bare-client":
+			hostGroup = "Bare PMM Clients"
 		case "ycsb":
 			hostGroup = "YCSB"
 		}
@@ -527,6 +544,13 @@ func configServiceURLs(envID string, env *Environment) []ServiceURL {
 				Label: "PMM: " + svcName,
 				URL:   fmt.Sprintf("https://%s:%d", host, port),
 			})
+			if svc.EnableSep {
+				urls = append(urls, ServiceURL{
+					Name:  prefix + "-" + svcName + "-sep",
+					Label: "SEP: " + svcName,
+					URL:   fmt.Sprintf("http://%s:9000", host),
+				})
+			}
 		}
 		for svcName, svc := range env.Config.MinioServers {
 			consolePort := svc.MinioConsolePort
