@@ -43,7 +43,19 @@
         --volume pmm-sep:/run/secrets/sep:ro
         -e SECRETS_DIR=/run/secrets/sep
         -e SEP_NOMAD_ENDPOINT=https://{{ pmm_server_user }}:{{ pmm_server_pwd }}@pmm-server:{{ pmm_port }}/nomad
-        -e BASE_URL=http://sep-server:9000/sep
+        {# "sep-server" is a same-VM Docker-network alias - fine for
+           SEP_NOMAD_ENDPOINT above (SEP calling PMM, same VM, same
+           pmm-network), wrong here: BASE_URL is embedded into every
+           artifact-download URL a bootstrap/probe task ships to a *remote*
+           Nomad client (bare clients, mongod nodes, all separate VMs), and
+           those resolve "sep-server" via real, global DNS instead - which,
+           being a generic unprefixed name, can collide with an unrelated
+           host entirely (found live: resolved to a different environment's
+           VM in Percona's shared DNS zone, "dial tcp ...: i/o timeout" on
+           every om_bootstrap run). ansible_host is this play's own
+           inventory-supplied IP, so remote hosts always dial the right
+           place regardless of what any hostname resolves to. #}
+        -e BASE_URL=http://{{ ansible_host }}:9000/sep
         -e TASKS__INVENTORY_SYNC_INTERVAL__EVERY={{ sep_inventory_sync_minutes | default(1) }}
         -e TASKS__INVENTORY_SYNC_INTERVAL__PERIOD=minutes
         {{ sep_image }}

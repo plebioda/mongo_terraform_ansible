@@ -50,6 +50,20 @@ resource "chaos_instance" "pmm" {
         protocol = "tcp"
         comment  = "Allow Nomad RPC from subnet (SEP execution hosts)"
       },
+      # SEP's own ports - 9000 (API, including artifact downloads) and
+      # 9001/9002 (its internal inventory/tasks services). BASE_URL embeds
+      # port 9000 into every artifact-download URL a bootstrap/probe task
+      # ships to a remote Nomad client, so those hosts need to reach it
+      # directly - found live: "dial tcp ...:9000: i/o timeout" on every
+      # om_bootstrap run, the port published from the container but never
+      # allowed through the platform firewall, same gap as Nomad's RPC port
+      # above.
+      {
+        source   = "10.30.0.0/16"
+        port     = "9000,9001,9002"
+        protocol = "tcp"
+        comment  = "Allow SEP API from subnet (SEP execution hosts)"
+      },
     ] : []
   ))
 }
