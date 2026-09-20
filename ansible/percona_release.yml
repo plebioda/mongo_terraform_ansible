@@ -1,7 +1,15 @@
 ---
 - name: Prepare nodes
   tags: os_conf,install,backup,monitoring
-  hosts: cfg:shards:replsets:mongos
+  # pmm_bare_client needs percona-release too, purely for the pmm-client repo
+  # channel this play enables below - it has no database, so the MongoDB/PBM
+  # repo setup and validation tasks below stay correctly gated (mongodb_repo
+  # tasks check mongodb_distribution_effective's global default rather than a
+  # per-host var, so they run harmlessly; the PBM repo task's group_names
+  # check already excludes pmm_bare_client). Without this, pmm_bare_client_
+  # install.yml's package install fails outright: "No package matching
+  # 'pmm-client' is available" - caught live on a real CHAOS deploy.
+  hosts: cfg:shards:replsets:mongos:pmm_bare_client
   gather_facts: "{{ not (skip_repeated_facts | default(false) | bool) }}"
   become: yes
   vars:
