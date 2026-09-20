@@ -26,6 +26,17 @@
     {% if enable_sep | default(false) | bool %}
     --volume pmm-sep:/srv/sep
     {% endif %}
+    {# PMM_ENABLE_NOMAD=1 below is what turns on PMM's embedded Nomad
+       server, which SEP's om_bootstrap/om_inventory need reachable from
+       every other host (mongod nodes, bare clients) via Nomad's own RPC
+       port - not published without this, a Nomad client on a separate
+       VM can never register at all, and the executor fleet stays empty
+       forever with no error anywhere pointing at why (found live: pmm-agent
+       started its Nomad client fine, PMM handed it a valid signed config,
+       but the RPC port was never reachable from outside the container). #}
+    {% if enable_sep | default(false) | bool %}
+    -p 4647:4647
+    {% endif %}
     -e GF_RENDERING_SERVER_URL=http://renderer:8081/render
     -e GF_RENDERING_CALLBACK_URL=https://pmm-server:{{ pmm_port }}/graph/
     -e PMM_WATCHTOWER_HOST=http://watchtower:8080
@@ -34,7 +45,28 @@
     -e PMM_ENABLE_SEP=1
     -e PMM_SEP_ADDRESS=sep-server:9000
     -e PMM_ENABLE_NOMAD=1
-    -e PMM_PUBLIC_ADDRESS=pmm-server
+    {# The real IP, not the "pmm-server" alias GF_RENDERING_CALLBACK_URL uses
+       above (that's a same-VM, same-docker-network call - renderer calling
+       back into this same container - where the alias resolves fine), and
+       not inventory_hostname either, even though that looks like the right
+       fix at first: PMM_PUBLIC_ADDRESS is what PMM's embedded Nomad server
+       advertises to every *other* host's Nomad client (mongod nodes, bare
+       clients, all on separate VMs) as its own reachable address, and Nomad
+       resolves that value *from inside this container* to build its
+       advertised address. percona-pmm.tf's own cloud-init writes
+       "127.0.0.1 $(hostname) localhost" into this VM's /etc/hosts, so the
+       VM's own name resolves to loopback locally, even though the exact
+       same name resolves correctly (via real DNS) from every other VM.
+       Nomad fell back to auto-detecting the container's docker0 bridge IP
+       first (172.18.0.4), then to bare loopback once an explicit hostname
+       was supplied - both equally unreachable from any other VM. Every
+       client registered but sat at heartbeat_ttl-exceeded "down" forever,
+       silently, since nothing surfaces a client's own connect failures as
+       an error on the server side. ansible_host is this play's own
+       inventory-supplied IP for the pmm host - a bare IP needs no local
+       resolution at all, so the self-referential /etc/hosts entry can't
+       interfere with it. #}
+    -e PMM_PUBLIC_ADDRESS={{ ansible_host }}
     -e PMM_SEP_URL=http://sep-server:9000
     -e PMM_SEP_TOKEN={{ pmm_sep_token | default('@pmm-sep-token') }}
     {% endif %}

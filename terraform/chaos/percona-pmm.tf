@@ -34,6 +34,22 @@ resource "chaos_instance" "pmm" {
         protocol = "tcp"
         comment  = "Allow PMM access from subnet"
       },
-    ]
+    ],
+    # PMM's embedded Nomad server's RPC port - every other host's Nomad
+    # client (mongod nodes, bare clients) dials this directly to register,
+    # the same way the bare-client pool's own firewall already opens it
+    # for the reverse direction (see modules/pmm_bare_client). Without this,
+    # a Nomad client can start, get a valid signed config from PMM, and
+    # still never register - the RPC port simply isn't reachable, with no
+    # error anywhere that points at why. Only relevant when SEP is enabled;
+    # harmless to open otherwise since nothing listens on it.
+    var.enable_sep ? [
+      {
+        source   = "10.30.0.0/16"
+        port     = "4647"
+        protocol = "tcp"
+        comment  = "Allow Nomad RPC from subnet (SEP execution hosts)"
+      },
+    ] : []
   ))
 }
