@@ -55,7 +55,14 @@
             name:
               - curl
               - gnupg2
-              - lsb-release 
+              - lsb-release
+              # Ubuntu/Debian split ensurepip out of the base python3 package
+              # (Rocky/RHEL's does not); without it, any SEP task using
+              # "run-python" (om_inventory's sweep among them) fails its
+              # prepare-env step with exit 127 on every Debian-family host -
+              # found live: identical failure on bare clients and mongod
+              # nodes alike, succeeding only on the Rocky bare clients.
+              - python3-venv
             state: present
             update_cache: yes
             cache_valid_time: 3600
