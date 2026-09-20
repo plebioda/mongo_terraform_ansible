@@ -389,7 +389,7 @@
             <div class="form-group">
               <label>PMM Client Minor Version <span class="field-tip" data-tip="PMM client package version pin for this cluster. Defaults to the newest client package from the selected channel. The PMM server remains environment-wide.">ⓘ</span></label>
               <select name="cluster_pmm_client_version[]">
-                {{$curPmmClientVer := .Config.PmmClientVersion}}
+                {{$curPmmClientVer := .Config.PmmClientVersion}}{{if not $curPmmClientVer}}{{$envTag := imageTag $.DefaultImages.PmmClient}}{{if ne $envTag "latest"}}{{$curPmmClientVer = $envTag}}{{end}}{{end}}
                 {{range $.PMMClientImages}}
                 <option value="{{.}}" {{if eq $curPmmClientVer .}}selected{{end}}>{{.}}</option>
                 {{end}}
@@ -848,7 +848,7 @@
             <div class="form-group">
               <label>PMM Client Minor Version <span class="field-tip" data-tip="PMM client package version pin for this replica set. Defaults to the newest client package from the selected channel. The PMM server remains environment-wide.">ⓘ</span></label>
               <select name="replset_pmm_client_version[]">
-                {{$curPmmClientVer := .Config.PmmClientVersion}}
+                {{$curPmmClientVer := .Config.PmmClientVersion}}{{if not $curPmmClientVer}}{{$envTag := imageTag $.DefaultImages.PmmClient}}{{if ne $envTag "latest"}}{{$curPmmClientVer = $envTag}}{{end}}{{end}}
                 {{range $.PMMClientImages}}
                 <option value="{{.}}" {{if eq $curPmmClientVer .}}selected{{end}}>{{.}}</option>
                 {{end}}
@@ -1158,9 +1158,9 @@
     </div>
     <div id="pmm-cloud-body" {{if not $pmmCustomized}}style="display:none"{{end}}>
     <div id="pmm-cloud-settings" {{if not (boolDefault .Config.EnablePmm false)}}style="display:none"{{end}}>
-    {{$curPmm := .Config.PmmImage}}
+    {{$curPmm := strDefault .Config.PmmImage .DefaultImages.PmmServer}}
     {{$pmmSource := imageSource $curPmm "percona"}}
-    {{$pmmTag := "latest"}}{{if $curPmm}}{{$pmmTag = imageTag $curPmm}}{{end}}
+    {{$pmmTag := imageTag $curPmm}}
     {{$pmmChannel := .Config.PmmImageChannel}}{{if not $pmmChannel}}{{$pmmChannel = "release"}}{{end}}
     {{$isCustomPmm := pmmServerImageCustom $curPmm}}
     {{if eq $p "chaos"}}
@@ -2571,12 +2571,20 @@ function updatePmmServerImageChannelOptions(tags, preferredChannel, source) {
 
 function updatePmmServerImageCustomMode() {
   const sourceSel = document.getElementById('pmm_image_source');
-  const isCustom = sourceSel?.value === '__custom__';
   const channelGroup = document.querySelector('.pmm-image-channel-group');
   const tagGroup = document.querySelector('.pmm-image-tag-group');
   const sourceCustom = document.getElementById('pmm_image_source_custom');
   const imageSel = document.getElementById('pmm_image');
   const customImage = document.querySelector('.image-field[data-image-repo="pmm-server"] .custom-image-input');
+  // A custom TAG value means custom mode even when the namespace happens to
+  // be a known one (e.g. our perconalab/pmm-server-fb feature-build default):
+  // the fetched tag list is always for repo "pmm-server", so reconciling a
+  // pmm-server-fb (or any other non-"pmm-server" repo) value against it would
+  // silently rewrite it to the wrong repo - see refreshPmmServerImageTags's
+  // preserveUnmatched insertion, which labels/reconstructs as "<ns>/pmm-server:<tag>"
+  // unconditionally. Bailing out here for either signal keeps a fully-custom
+  // image (repo and all) untouched by that reconciliation.
+  const isCustom = sourceSel?.value === '__custom__' || imageSel?.value === '__custom__';
 
   if (channelGroup) channelGroup.style.display = isCustom ? 'none' : '';
   if (tagGroup) tagGroup.style.display = isCustom ? 'none' : '';
@@ -2716,7 +2724,10 @@ function buildPackageOverrideRows(type) {
   if (PLATFORM === 'docker' || (type !== 'cluster' && type !== 'replset')) return '';
   const mongoReleaseOptions = PSMDB_VERSIONS.map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
   const pbmVersionOptions = PBM_VERSIONS.map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
-  const pmmClientVersionOptions = PMM_CLIENT_IMAGES.map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
+  // A pinned .env PMM_CLIENT_IMAGE tag (anything but "latest", which this
+  // field already defaults to via "no option selected" + newest-first list)
+  // pre-selects the matching package version, same as the Go-rendered path.
+  const pmmClientVersionOptions = PMM_CLIENT_IMAGES.map(v => `<option value="${escHtml(v)}"${DEFAULT_PMM_CLIENT_TAG !== 'latest' && v === DEFAULT_PMM_CLIENT_TAG ? ' selected' : ''}>${escHtml(v)}</option>`).join('');
   const repoOptions = '<option value="release" selected>release (GA)</option><option value="testing">testing</option><option value="experimental">experimental</option>';
   const label = type === 'cluster' ? 'cluster' : 'replica set';
   const osImageRows = PLATFORM === 'chaos' ? `
