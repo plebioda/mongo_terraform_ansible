@@ -78,7 +78,11 @@
         - sep_run_result is changed
 
     - name: Derive PMM_SEP_TOKEN from the minted SECRET_KEY
-      command: >
+      # A ">" (folded) scalar here would join these lines with spaces, putting
+      # "import ..." and "print(...)" on one line with no separator between
+      # them - a Python SyntaxError caught live on a real CHAOS deploy. "|"
+      # (literal) keeps the newlines the script needs as statement breaks.
+      command: |
         python3 -c "
         import hmac, hashlib, sys
         print(hmac.new(sys.argv[1].encode(), b'sep-internal-token', hashlib.sha256).hexdigest())
