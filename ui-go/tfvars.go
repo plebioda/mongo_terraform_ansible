@@ -368,7 +368,7 @@ func writeTfvars(envID, platform string, cfg Config) error {
 				}
 				write(fmt.Sprintf("    enable_pmm = %s", formatHCLVal(boolDefault(c.EnablePmm, false))))
 				write(fmt.Sprintf("    enable_pbm = %s", formatHCLVal(boolDefault(c.EnablePbm, false))))
-				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(c.BindToLocalhost)))
+				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(boolDefault(c.BindToLocalhost, true))))
 				if dockerMongoRootPassword != "" {
 					write(fmt.Sprintf("    mongodb_root_password = %s", formatHCLVal(dockerMongoRootPassword)))
 				}
@@ -447,7 +447,7 @@ func writeTfvars(envID, platform string, cfg Config) error {
 				}
 				write(fmt.Sprintf("    enable_pmm = %s", formatHCLVal(boolDefault(r.EnablePmm, false))))
 				write(fmt.Sprintf("    enable_pbm = %s", formatHCLVal(boolDefault(r.EnablePbm, false))))
-				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(r.BindToLocalhost)))
+				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(boolDefault(r.BindToLocalhost, true))))
 				if dockerMongoRootPassword != "" {
 					write(fmt.Sprintf("    mongodb_root_password = %s", formatHCLVal(dockerMongoRootPassword)))
 				}
@@ -491,7 +491,7 @@ func writeTfvars(envID, platform string, cfg Config) error {
 				if s.PmmServerPwd != "" {
 					write(fmt.Sprintf("    pmm_server_pwd = %s", formatHCLVal(s.PmmServerPwd)))
 				}
-				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(s.BindToLocalhost)))
+				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(boolDefault(s.BindToLocalhost, true))))
 				if s.EnableSep {
 					write("    enable_sep = true")
 					if s.SepImage != "" {
@@ -564,7 +564,7 @@ func writeTfvars(envID, platform string, cfg Config) error {
 				if s.BackupRetention != 0 {
 					write(fmt.Sprintf("    backup_retention = %s", formatHCLVal(s.BackupRetention)))
 				}
-				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(s.BindToLocalhost)))
+				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(boolDefault(s.BindToLocalhost, true))))
 				write("  }")
 			}
 			write("}")
@@ -589,7 +589,7 @@ func writeTfvars(envID, platform string, cfg Config) error {
 				if s.LdapAdminPassword != "" {
 					write(fmt.Sprintf("    ldap_admin_password = %s", formatHCLVal(s.LdapAdminPassword)))
 				}
-				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(s.BindToLocalhost)))
+				write(fmt.Sprintf("    bind_to_localhost = %s", formatHCLVal(boolDefault(s.BindToLocalhost, true))))
 				write("  }")
 			}
 			write("}")

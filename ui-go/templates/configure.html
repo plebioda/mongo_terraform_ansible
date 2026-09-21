@@ -428,7 +428,7 @@
             </div>
             <div class="form-group form-group-checkbox">
               <label><input type="checkbox" name="cluster_bind_to_localhost[]" value="1"
-                            {{if .Config.BindToLocalhost}}checked{{end}}>
+                            {{if boolDefault .Config.BindToLocalhost true}}checked{{end}}>
                 Bind ports to localhost only</label>
             </div>
           </div>
@@ -887,7 +887,7 @@
             </div>
             <div class="form-group form-group-checkbox">
               <label><input type="checkbox" name="replset_bind_to_localhost[]" value="1"
-                            {{if .Config.BindToLocalhost}}checked{{end}}>
+                            {{if boolDefault .Config.BindToLocalhost true}}checked{{end}}>
                 Bind ports to localhost only</label>
             </div>
           </div>
@@ -1114,7 +1114,7 @@
           <div class="form-row">
             <div class="form-group form-group-checkbox">
               <label><input type="checkbox" name="pmm_server_bind_localhost[]" value="1"
-                            {{if .Config.BindToLocalhost}}checked{{end}}>
+                            {{if boolDefault .Config.BindToLocalhost true}}checked{{end}}>
                 Bind to localhost only</label>
             </div>
           </div>
@@ -1505,7 +1505,7 @@
             </div>
             <div class="form-group form-group-checkbox">
               <label><input type="checkbox" name="minio_bind_localhost[]" value="1"
-                            {{if .Config.BindToLocalhost}}checked{{end}}>
+                            {{if boolDefault .Config.BindToLocalhost true}}checked{{end}}>
                 Bind to localhost only</label>
             </div>
           </div>
@@ -1556,7 +1556,7 @@
             </div>
             <div class="form-group form-group-checkbox">
               <label><input type="checkbox" name="ldap_bind_localhost[]" value="1"
-                            {{if .Config.BindToLocalhost}}checked{{end}}>
+                            {{if boolDefault .Config.BindToLocalhost true}}checked{{end}}>
                 Bind to localhost only</label>
             </div>
           </div>

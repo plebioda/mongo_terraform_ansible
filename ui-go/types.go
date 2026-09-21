@@ -34,7 +34,7 @@ type ClusterConfig struct {
 	PsmdbImage      string `json:"psmdb_image,omitempty"`
 	PbmImage        string `json:"pbm_image,omitempty"`
 	PmmClientImage  string `json:"pmm_client_image,omitempty"`
-	BindToLocalhost bool   `json:"bind_to_localhost,omitempty"`
+	BindToLocalhost *bool  `json:"bind_to_localhost,omitempty"`
 	EnableAudit     *bool  `json:"enable_audit,omitempty"`
 	AuditFilter     string `json:"audit_filter,omitempty"`
 }
@@ -66,7 +66,7 @@ type ReplsetConfig struct {
 	PsmdbImage      string `json:"psmdb_image,omitempty"`
 	PbmImage        string `json:"pbm_image,omitempty"`
 	PmmClientImage  string `json:"pmm_client_image,omitempty"`
-	BindToLocalhost bool   `json:"bind_to_localhost,omitempty"`
+	BindToLocalhost *bool  `json:"bind_to_localhost,omitempty"`
 	EnableAudit     *bool  `json:"enable_audit,omitempty"`
 	AuditFilter     string `json:"audit_filter,omitempty"`
 }
@@ -79,7 +79,7 @@ type PmmServerConfig struct {
 	PmmExternalPort int    `json:"pmm_external_port,omitempty"`
 	PmmServerUser   string `json:"pmm_server_user,omitempty"`
 	PmmServerPwd    string `json:"pmm_server_pwd,omitempty"`
-	BindToLocalhost bool   `json:"bind_to_localhost,omitempty"`
+	BindToLocalhost *bool  `json:"bind_to_localhost,omitempty"`
 	// SEP + OpenManager: deploy the SEP side-car alongside this PMM server.
 	// See terraform/docker/modules/pmm_server/percona-pmm.tf.
 	EnableSep               bool   `json:"enable_sep,omitempty"`
@@ -109,7 +109,7 @@ type MinioServerConfig struct {
 	MinioSecretKey   string `json:"minio_secret_key,omitempty"`
 	BucketName       string `json:"bucket_name,omitempty"`
 	BackupRetention  int    `json:"backup_retention,omitempty"`
-	BindToLocalhost  bool   `json:"bind_to_localhost,omitempty"`
+	BindToLocalhost  *bool  `json:"bind_to_localhost,omitempty"`
 }
 
 // LdapServerConfig maps to the Docker ldap_servers map object type.
@@ -119,7 +119,7 @@ type LdapServerConfig struct {
 	LdapPort          int    `json:"ldap_port,omitempty"`
 	LdapDomain        string `json:"ldap_domain,omitempty"`
 	LdapAdminPassword string `json:"ldap_admin_password,omitempty"`
-	BindToLocalhost   bool   `json:"bind_to_localhost,omitempty"`
+	BindToLocalhost   *bool  `json:"bind_to_localhost,omitempty"`
 }
 
 // Config holds all user-configurable settings for an environment.
