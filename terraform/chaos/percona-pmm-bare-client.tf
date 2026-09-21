@@ -31,6 +31,20 @@ resource "chaos_instance" "pmm_bare_client_ubuntu" {
       protocol = "tcp"
       comment  = "Allow Nomad RPC from the PMM server's embedded Nomad server"
     },
+    # om_bootstrap can install a brand-new MongoDB replica set directly onto
+    # these hosts (that's the host-management "bootstrap a new cluster" flow,
+    # not just probing) - package install/config/keyfile/start all succeed
+    # without this, but rs_initiate.sh then fails: the initiating node can't
+    # reach the other members on 27017 ("Couldn't get a connection within the
+    # time limit"), caught live on a real CHAOS deploy, and the whole run
+    # rolls itself back cleanly. Harmless to open otherwise since nothing
+    # listens here on a host that stays PMM-agent-only.
+    {
+      source   = "10.30.0.0/16"
+      port     = "27017"
+      protocol = "tcp"
+      comment  = "Allow MongoDB access from subnet (om_bootstrap new-cluster flow)"
+    },
   ])
 }
 
@@ -58,6 +72,12 @@ resource "chaos_instance" "pmm_bare_client_rocky" {
       port     = "4647"
       protocol = "tcp"
       comment  = "Allow Nomad RPC from the PMM server's embedded Nomad server"
+    },
+    {
+      source   = "10.30.0.0/16"
+      port     = "27017"
+      protocol = "tcp"
+      comment  = "Allow MongoDB access from subnet (om_bootstrap new-cluster flow)"
     },
   ])
 }
